@@ -21,6 +21,13 @@
   <a href="https://github.com/Lin830326/gemini-cdp-chrome-mcp/actions/workflows/ci.yml"><img src="https://github.com/Lin830326/gemini-cdp-chrome-mcp/actions/workflows/ci.yml/badge.svg" alt="CI"/></a>
 </p>
 
+<p>
+  <a href="https://youtu.be/KEKe5_A_5Hk">
+    <img src="https://i.ytimg.com/vi/KEKe5_A_5Hk/maxresdefault.jpg" width="560" alt="Watch Antigravity test dark mode while Gemini on the web drafts the announcement"><br>
+    <b>▶ Watch the 2-minute demo on YouTube</b>
+  </a>
+</p>
+
 </div>
 
 ---

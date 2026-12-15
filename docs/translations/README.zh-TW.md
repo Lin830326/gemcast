@@ -21,6 +21,13 @@
   <a href="https://github.com/Lin830326/gemini-cdp-chrome-mcp/actions/workflows/ci.yml"><img src="https://github.com/Lin830326/gemini-cdp-chrome-mcp/actions/workflows/ci.yml/badge.svg" alt="CI"/></a>
 </p>
 
+<p>
+  <a href="https://youtu.be/LRex-T8WcMQ">
+    <img src="https://i.ytimg.com/vi/LRex-T8WcMQ/maxresdefault.jpg" width="560" alt="看 Antigravity 測試深色模式，同時讓網頁版 Gemini 撰寫上線公告"><br>
+    <b>▶ 在 YouTube 觀看兩分鐘中文示範</b>
+  </a>
+</p>
+
 </div>
 
 ---
