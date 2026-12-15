@@ -101,15 +101,15 @@ Inside [`GeminiWorker`](src/gemini_adapter.ts), every request flows through a **
 ```
 
 <p align="center">
-  <img src="docs/assets/architecture.png" alt="Gemini-Worker Architecture Overview" width="100%" />
+  <img src="docs/assets/architecture.png" alt="Slide 1: gemini-worker Architecture (Whiteboard)" width="100%" />
 </p>
 
 <p align="center">
-  <img src="docs/assets/smart-routing.png" alt="Unlocking Gemini Value: Smart Orchestrator Routing" width="100%" />
+  <img src="docs/assets/smart-routing.png" alt="Slide 2: Smart Routing to Unlock Gemini Value (Whiteboard)" width="100%" />
 </p>
 
 <p align="center">
-  <img src="docs/assets/security-comparison.png" alt="Why Gemini-Worker? Security & Token Efficiency" width="100%" />
+  <img src="docs/assets/security-comparison.png" alt="Slide 3: Safe Isolation &amp; 3-Step Quick Start (Whiteboard)" width="100%" />
 </p>
 
 ---
@@ -118,7 +118,7 @@ Inside [`GeminiWorker`](src/gemini_adapter.ts), every request flows through a **
 
 | Layer | Key Modules | Responsibility |
 |---|---|---|
-| **A-Lang Ω v2.2.1 Z3 Guard & CAS** | [`worker_guard.alang`](specs/worker_guard.alang) / [`worker_guard.ts`](generated/worker_guard.ts) / `.alang-cas` | Z3-verified `dispatch_guard`, `output_guard`, `worker_policy` memory invariants (epoch 1), and principal-bound `worker_lifecycle` (`human_auth` gate) |
+| **[A-Lang Ω v2.2.1](https://github.com/Lin830326/alang) Z3 Guard & CAS** | [`worker_guard.alang`](specs/worker_guard.alang) / [`worker_guard.ts`](generated/worker_guard.ts) / `.alang-cas` | Z3-verified `dispatch_guard`, `output_guard`, `worker_policy` memory invariants (epoch 1), and principal-bound `worker_lifecycle` (`human_auth` gate) |
 | **Security Policy & Rate Limiter** | [`policy.ts`](src/policy.ts) / [`policy.json`](config/policy.json) | Loopback & origin checks, cross-platform daily-browser rejection, symlink-safe credential blocking (`.env`/`.pem`/`.key`/`.ssh`/`.aws`), and rolling 30/hr persistent throttle |
 | **Zero-Dependency CDP Client** | [`cdp.ts`](src/cdp.ts) | Native Node 24 `fetch` + `WebSocket` Chrome DevTools Protocol client with loopback enforcement, allowlisted `navigate()`, `DOM.setFileInputFiles`, and clean WS shutdown |
 | **Deterministic Gemini Adapter** | [`gemini_adapter.ts`](src/gemini_adapter.ts) / [`selectors.json`](config/selectors.json) | Multi-tab `sessionKey` / `busyTargetIds` locking, `submitChain` mutex, `askBatch` (max 3 concurrent), model/surface/tool switching, GFM DOM serializer, `<canvas>` blob image extractor, and `Page.setDownloadBehavior` `.pptx`/`.pdf` harvester |

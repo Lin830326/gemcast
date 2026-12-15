@@ -101,15 +101,15 @@ node src/cli.ts export --scope latest --out ./out
 ```
 
 <p align="center">
-  <img src="../../docs/assets/architecture.png" alt="Gemini-Worker 架構總覽" width="100%" />
+  <img src="../../docs/assets/architecture.png" alt="Slide 1：架構總覽（白板手繪風）" width="100%" />
 </p>
 
 <p align="center">
-  <img src="../../docs/assets/smart-routing.png" alt="自動路由解放 Gemini 價值" width="100%" />
+  <img src="../../docs/assets/smart-routing.png" alt="Slide 2：自動路由解放 Gemini 價值（白板手繪風）" width="100%" />
 </p>
 
 <p align="center">
-  <img src="../../docs/assets/security-comparison.png" alt="安全性與省 Token 比較" width="100%" />
+  <img src="../../docs/assets/security-comparison.png" alt="Slide 3：安全隔離與 3 步快速上手（白板手繪風）" width="100%" />
 </p>
 
 ---
@@ -118,7 +118,7 @@ node src/cli.ts export --scope latest --out ./out
 
 | 層級 | 核心模組 | 職責說明 |
 |---|---|---|
-| **A-Lang Ω v2.2.1 Z3 閘門與帳本** | [`worker_guard.alang`](../../specs/worker_guard.alang) / [`worker_guard.ts`](../../generated/worker_guard.ts) / `.alang-cas` | Z3 證明的 `dispatch_guard`、`output_guard`、`worker_policy` 結晶記憶（epoch 1）與含 `human_auth` 閘門的 `worker_lifecycle` |
+| **[A-Lang Ω v2.2.1](https://github.com/Lin830326/alang) Z3 閘門與帳本** | [`worker_guard.alang`](../../specs/worker_guard.alang) / [`worker_guard.ts`](../../generated/worker_guard.ts) / `.alang-cas` | Z3 證明的 `dispatch_guard`、`output_guard`、`worker_policy` 結晶記憶（epoch 1）與含 `human_auth` 閘門的 `worker_lifecycle` |
 | **安全政策與限流器** | [`policy.ts`](../../src/policy.ts) / [`policy.json`](../../config/policy.json) | 迴路與網域檢查、跨平台日常瀏覽器封鎖、防符號連結逃逸的憑證路徑攔截（`.env`/`.pem`/`.key`/`.ssh`/`.aws`）與每小時 30 次滾動限流 |
 | **零依賴 CDP 用戶端** | [`cdp.ts`](../../src/cdp.ts) | Node 24 原生 `fetch` ＋ `WebSocket` 實作的 Chrome DevTools Protocol 用戶端，內建白名單導航、檔案上傳與乾淨關閉 |
 | **確定性 Gemini 配接器** | [`gemini_adapter.ts`](../../src/gemini_adapter.ts) / [`selectors.json`](../../config/selectors.json) | 多分頁 `sessionKey` / `busyTargetIds` 槽位鎖定、`submitChain` 互斥鎖、`askBatch`（上限 3 併發）、模型／任務／工具切換、GFM 序列化、離屏 `<canvas>` 抓圖與 `.pptx`/`.pdf` 自動下載 |
