@@ -1,7 +1,5 @@
 <div align="center">
 
-<img src="../../docs/assets/logo.svg" alt="gemini-cdp-chrome-mcp Logo" width="180" />
-
 <h1>gemini-cdp-chrome-mcp</h1>
 
 <p><b>零外部依賴的本機 Gemini 網頁版確定性派工 Worker — 物理隔離 Chrome CDP、0 瀏覽器推理 Token、A-Lang Z3 形式化安全閘門。</b></p>

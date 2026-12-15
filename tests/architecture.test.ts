@@ -65,7 +65,6 @@ test('開源完整性：必備文件、跨平台腳本與 CI 工作流皆須存�
     'CONTRIBUTING.md',
     'README.md',
     'docs/translations/README.zh-TW.md',
-    'docs/assets/logo.svg',
     'docs/assets/architecture.png',
     'docs/assets/smart-routing.png',
     'docs/assets/security-comparison.png',

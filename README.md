@@ -1,7 +1,5 @@
 <div align="center">
 
-<img src="docs/assets/logo.svg" alt="gemini-cdp-chrome-mcp Logo" width="180" />
-
 <h1>gemini-cdp-chrome-mcp</h1>
 
 <p><b>Zero-dependency local Gemini Web worker for AI agents — isolated Chrome CDP, 0 browser reasoning tokens, and Z3-verified A-Lang guards.</b></p>
