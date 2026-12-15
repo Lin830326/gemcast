@@ -1,0 +1,54 @@
+{
+  "cdpHost": "127.0.0.1",
+  "cdpPort": 9222,
+  "isolatedProfileDirName": "GeminiWorkerChrome",
+  "sessionMarkerFile": "worker-session.json",
+  "sessionMarkerTag": "gemini-worker-isolated-v1",
+  "allowedOrigins": [
+    "https://gemini.google.com"
+  ],
+  "allowedImageHostSuffixes": [
+    ".googleusercontent.com",
+    ".gstatic.com",
+    "gemini.google.com"
+  ],
+  "authChallengeHosts": [
+    "accounts.google.com",
+    "consent.google.com",
+    "myaccount.google.com"
+  ],
+  "confidentialPathPatterns": [
+    "\\.ssh\\",
+    "\\.aws\\",
+    "\\.gnupg\\",
+    "\\.azure\\",
+    "\\.kube\\",
+    "\\.gemini\\config\\"
+  ],
+  "confidentialFilePatterns": [
+    ".env",
+    ".pem",
+    ".key",
+    ".p12",
+    ".pfx",
+    "id_rsa",
+    "id_ed25519",
+    "credentials.json",
+    "secrets.json"
+  ],
+  "limits": {
+    "prompt_max_chars": 32000,
+    "max_attachments": 5,
+    "max_attach_mb": 10,
+    "max_hourly_dispatches": 30,
+    "max_output_bytes": 10485760
+  },
+  "defaultOutDir": "./out",
+  "stateDir": "./state",
+  "timeoutsMs": {
+    "chat": 180000,
+    "image": 240000,
+    "deep_research": 900000,
+    "cdp": 15000
+  }
+}

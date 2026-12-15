@@ -1,0 +1,43 @@
+{
+  "name": "gemini-worker",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Lin830326/gemini-worker.git"
+  },
+  "homepage": "https://github.com/Lin830326/gemini-worker#readme",
+  "bugs": {
+    "url": "https://github.com/Lin830326/gemini-worker/issues"
+  },
+  "description": "Zero-dependency, A-Lang Z3-guarded local Gemini Web deterministic worker (MCP Stdio Server + CLI) with isolated Chrome profile support.",
+  "keywords": [
+    "mcp",
+    "gemini",
+    "antigravity",
+    "chrome-devtools-protocol",
+    "cdp",
+    "alang",
+    "zero-dependency",
+    "ai-agent"
+  ],
+  "bin": {
+    "gemini-worker": "./src/cli.ts",
+    "gemini-worker-mcp": "./src/mcp_server.ts"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {},
+  "devDependencies": {},
+  "scripts": {
+    "spec:check": "alang check specs/worker_guard.alang --z3 --strict",
+    "spec:build": "alang build specs/worker_guard.alang --out generated/worker_guard.ts --target ts --z3 --strict --emit-tests generated/worker_guard.test.ts",
+    "spec:cas:commit": "alang cas commit --store .alang-cas --file specs/worker_guard.alang --author owner",
+    "spec:cas:status": "alang cas status --store .alang-cas --compact",
+    "cli": "node src/cli.ts",
+    "mcp": "node src/mcp_server.ts",
+    "test": "node --test generated/worker_guard.test.ts tests/policy.test.ts tests/sanitizer.test.ts tests/cdp.test.ts tests/worker.test.ts tests/mcp_server.test.ts tests/architecture.test.ts"
+  }
+}

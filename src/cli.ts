@@ -1,0 +1,228 @@
+#!/usr/bin/env node
+import fs from 'node:fs';
+import path from 'node:path';
+import { check_worker_policy } from '../generated/worker_guard.ts';
+import {
+  GeminiWorker,
+  type GeminiAskRequest,
+  type GeminiMode,
+  type GeminiModelTier,
+  type GeminiSurface,
+  type GeminiThinkingLevel,
+} from './gemini_adapter.ts';
+import { loadPolicy, resolveDefaultProfileDir } from './policy.ts';
+
+interface ParsedArgs {
+  command: string;
+  flags: Record<string, string | boolean | string[]>;
+}
+
+function parseArgs(argv: string[]): ParsedArgs {
+  const command = argv[0] ?? 'help';
+  const flags: Record<string, string | boolean | string[]> = {};
+
+  for (let i = 1; i < argv.length; i += 1) {
+    const token = argv[i];
+    if (!token.startsWith('--')) continue;
+    const key = token.slice(2);
+    const next = argv[i + 1];
+    const hasValue = next !== undefined && !next.startsWith('--');
+
+    if (key === 'attach') {
+      if (!hasValue) continue;
+      const existing = flags[key];
+      if (Array.isArray(existing)) {
+        existing.push(next);
+      } else {
+        flags[key] = [next];
+      }
+      i += 1;
+      continue;
+    }
+
+    if (hasValue) {
+      flags[key] = next;
+      i += 1;
+    } else {
+      flags[key] = true;
+    }
+  }
+
+  return { command, flags };
+}
+
+function emitJson(obj: unknown, compact: boolean): void {
+  process.stdout.write(JSON.stringify(obj, null, compact ? undefined : 2) + '\n');
+}
+
+function printHelp(): void {
+  const lines = [
+    'gemini-worker CLI (零依賴 Node.js 24 + A-Lang 2.2.1)',
+    '',
+    '用法：',
+    '  node src/cli.ts health [--compact]',
+    '  node src/cli.ts probe [--compact]',
+    '  node src/cli.ts policy-check [--compact]',
+    '  node src/cli.ts ask (--prompt "..." | --prompt-file path) [--session-key key] [--surface chat|task] [--mode chat|deep_research|image|canvas] [--model default|auto|fast|thinking|pro] [--thinking-level default|low|medium|high] [--attach file ...] [--out dir] [--workspace dir] [--new-chat] [--auto-confirm-research] [--timeout-ms N] [--compact]',
+    '  node src/cli.ts batch --file tasks.json [--concurrency 1..3] [--compact]',
+    '  node src/cli.ts export [--scope latest|all] [--session-key key] [--out dir] [--workspace dir] [--compact]',
+  ];
+  process.stdout.write(lines.join('\n') + '\n');
+}
+
+async function main(): Promise<void> {
+  const { command, flags } = parseArgs(process.argv.slice(2));
+  const compact = flags.compact === true;
+
+  if (command === 'help' || command === '--help' || command === '-h') {
+    printHelp();
+    process.exitCode = 0;
+    return;
+  }
+
+  if (command === 'policy-check') {
+    const policy = loadPolicy();
+    const check = check_worker_policy(policy.limits);
+    emitJson(
+      {
+        ok: check.ok,
+        cdp: `${policy.cdpHost}:${policy.cdpPort}`,
+        isolatedProfileDir: resolveDefaultProfileDir(policy),
+        allowedOrigins: policy.allowedOrigins,
+        limits: policy.limits,
+        confidentialPathPatterns: policy.confidentialPathPatterns,
+        confidentialFilePatterns: policy.confidentialFilePatterns,
+      },
+      compact,
+    );
+    process.exitCode = check.ok ? 0 : 1;
+    return;
+  }
+
+  const worker = new GeminiWorker();
+
+  if (command === 'health') {
+    const res = await worker.checkHealth();
+    emitJson(res, compact);
+    if (res.status === 'READY') process.exitCode = 0;
+    else if (res.status === 'NEED_HUMAN_AUTH') process.exitCode = 2;
+    else process.exitCode = 1;
+    return;
+  }
+
+  if (command === 'probe') {
+    const res = await worker.probeSelectors();
+    emitJson(res, compact);
+    process.exitCode = res.ok ? 0 : 1;
+    return;
+  }
+
+  if (command === 'ask') {
+    let prompt = typeof flags.prompt === 'string' ? flags.prompt : '';
+    if (!prompt && typeof flags['prompt-file'] === 'string') {
+      prompt = fs.readFileSync(path.resolve(flags['prompt-file']), 'utf8');
+    }
+    if (!prompt) {
+      emitJson({ status: 'ERROR', error: '請提供 --prompt 或 --prompt-file' }, compact);
+      process.exitCode = 1;
+      return;
+    }
+
+    const rawMode = typeof flags.mode === 'string' ? flags.mode : 'chat';
+    const mode: GeminiMode =
+      rawMode === 'deep_research' || rawMode === 'image' || rawMode === 'canvas'
+        ? rawMode
+        : 'chat';
+    const surface: GeminiSurface | undefined =
+      flags.surface === 'chat' || flags.surface === 'task' ? flags.surface : undefined;
+    const model: GeminiModelTier | undefined =
+      flags.model === 'default' ||
+      flags.model === 'auto' ||
+      flags.model === 'fast' ||
+      flags.model === 'thinking' ||
+      flags.model === 'pro'
+        ? flags.model
+        : undefined;
+    const thinkingLevel: GeminiThinkingLevel | undefined =
+      flags['thinking-level'] === 'default' ||
+      flags['thinking-level'] === 'low' ||
+      flags['thinking-level'] === 'medium' ||
+      flags['thinking-level'] === 'high'
+        ? flags['thinking-level']
+        : undefined;
+    const attachPaths = Array.isArray(flags.attach) ? flags.attach : [];
+    const timeoutMs =
+      typeof flags['timeout-ms'] === 'string' ? Number(flags['timeout-ms']) : undefined;
+
+    const res = await worker.ask({
+      prompt,
+      sessionKey: typeof flags['session-key'] === 'string' ? flags['session-key'] : undefined,
+      surface,
+      mode,
+      model,
+      thinkingLevel,
+      attachPaths,
+      outDir: typeof flags.out === 'string' ? flags.out : undefined,
+      workspacePath: typeof flags.workspace === 'string' ? flags.workspace : undefined,
+      newChat: flags['new-chat'] === true,
+      autoConfirmResearchPlan: flags['auto-confirm-research'] === true,
+      timeoutMs: typeof timeoutMs === 'number' && Number.isFinite(timeoutMs) ? timeoutMs : undefined,
+    });
+    emitJson(res, compact);
+    if (res.status === 'COMPLETED') process.exitCode = 0;
+    else if (res.status === 'NEED_HUMAN_AUTH' || res.status === 'AWAITING_PLAN_CONFIRMATION') {
+      process.exitCode = 2;
+    } else {
+      process.exitCode = 1;
+    }
+    return;
+  }
+
+  if (command === 'batch') {
+    if (typeof flags.file !== 'string') {
+      emitJson({ status: 'ERROR', error: '請提供 --file tasks.json（JSON 陣列）' }, compact);
+      process.exitCode = 1;
+      return;
+    }
+    const rawTasks = JSON.parse(
+      fs.readFileSync(path.resolve(flags.file), 'utf8').replace(/^\uFEFF/, ''),
+    ) as GeminiAskRequest[];
+    if (!Array.isArray(rawTasks) || rawTasks.length === 0) {
+      emitJson({ status: 'ERROR', error: 'tasks.json 必須為非空陣列' }, compact);
+      process.exitCode = 1;
+      return;
+    }
+    const concurrency =
+      typeof flags.concurrency === 'string' ? Number(flags.concurrency) : 3;
+    const res = await worker.askBatch(
+      rawTasks,
+      Number.isFinite(concurrency) ? concurrency : 3,
+    );
+    emitJson(res, compact);
+    process.exitCode = res.status === 'COMPLETED' ? 0 : 1;
+    return;
+  }
+
+  if (command === 'export') {
+    const scope = flags.scope === 'all' ? 'all' : 'latest';
+    const res = await worker.exportCurrent({
+      scope,
+      sessionKey: typeof flags['session-key'] === 'string' ? flags['session-key'] : undefined,
+      outDir: typeof flags.out === 'string' ? flags.out : undefined,
+      workspacePath: typeof flags.workspace === 'string' ? flags.workspace : undefined,
+    });
+    emitJson(res, compact);
+    if (res.status === 'COMPLETED') process.exitCode = 0;
+    else if (res.status === 'NEED_HUMAN_AUTH') process.exitCode = 2;
+    else process.exitCode = 1;
+    return;
+  }
+
+  emitJson({ status: 'ERROR', error: `未知子命令：${command}` }, compact);
+  process.exitCode = 1;
+}
+
+main().catch((err) => {
+  process.stderr.write(`[gemini-worker cli] ${String(err)}\n`);
+  process.exit(1);
+});

@@ -1,0 +1,196 @@
+[
+  {
+    "version": "1.0",
+    "module_hash": "ecccf867a0aa307397101af0222afdced0e1eb1f501976c706b94fb624a24c29",
+    "unit": "dispatch_guard",
+    "kind": "rule",
+    "rlimit": 500000,
+    "proven_properties": [
+      "all_requires_satisfiable",
+      "no_dead_requires"
+    ],
+    "witness": {
+      "attach_count": 0,
+      "hourly_count": 0,
+      "is_allowed_origin": true,
+      "is_confidential_path": false,
+      "is_isolated_profile": true,
+      "is_loopback": true,
+      "max_attach_mb": 0,
+      "prompt_len": 1
+    },
+    "counterexamples": {
+      "E_ATTACHMENT_TOO_LARGE": {
+        "attach_count": 5,
+        "hourly_count": 0,
+        "is_allowed_origin": true,
+        "is_confidential_path": false,
+        "is_isolated_profile": true,
+        "is_loopback": true,
+        "max_attach_mb": 11,
+        "prompt_len": 1
+      },
+      "E_CONFIDENTIAL_WORKSPACE": {
+        "attach_count": 0,
+        "hourly_count": 0,
+        "is_allowed_origin": true,
+        "is_confidential_path": true,
+        "is_isolated_profile": true,
+        "is_loopback": true,
+        "max_attach_mb": 0,
+        "prompt_len": 1
+      },
+      "E_DISALLOWED_ORIGIN": {
+        "attach_count": 0,
+        "hourly_count": 0,
+        "is_allowed_origin": false,
+        "is_confidential_path": false,
+        "is_isolated_profile": true,
+        "is_loopback": true,
+        "max_attach_mb": 0,
+        "prompt_len": 1
+      },
+      "E_HOURLY_RATE_LIMIT": {
+        "attach_count": 5,
+        "hourly_count": 30,
+        "is_allowed_origin": true,
+        "is_confidential_path": false,
+        "is_isolated_profile": true,
+        "is_loopback": true,
+        "max_attach_mb": 10,
+        "prompt_len": 1
+      },
+      "E_NON_LOOPBACK_CDP": {
+        "attach_count": 0,
+        "hourly_count": 0,
+        "is_allowed_origin": true,
+        "is_confidential_path": false,
+        "is_isolated_profile": true,
+        "is_loopback": false,
+        "max_attach_mb": 0,
+        "prompt_len": 1
+      },
+      "E_PROMPT_LEN_OUT_OF_RANGE": {
+        "attach_count": 0,
+        "hourly_count": 0,
+        "is_allowed_origin": true,
+        "is_confidential_path": false,
+        "is_isolated_profile": true,
+        "is_loopback": true,
+        "max_attach_mb": 0,
+        "prompt_len": 0
+      },
+      "E_SHARED_CHROME_PROFILE": {
+        "attach_count": 0,
+        "hourly_count": 0,
+        "is_allowed_origin": true,
+        "is_confidential_path": false,
+        "is_isolated_profile": false,
+        "is_loopback": true,
+        "max_attach_mb": 0,
+        "prompt_len": 1
+      },
+      "E_TOO_MANY_ATTACHMENTS": {
+        "attach_count": 6,
+        "hourly_count": 0,
+        "is_allowed_origin": true,
+        "is_confidential_path": false,
+        "is_isolated_profile": true,
+        "is_loopback": true,
+        "max_attach_mb": 0,
+        "prompt_len": 1
+      }
+    },
+    "digest": "aaaf0bc3e2775c22cc202b17f92d45f57c825c466f40324bf0781784bed5341d"
+  },
+  {
+    "version": "1.0",
+    "module_hash": "ecccf867a0aa307397101af0222afdced0e1eb1f501976c706b94fb624a24c29",
+    "unit": "output_guard",
+    "kind": "rule",
+    "rlimit": 500000,
+    "proven_properties": [
+      "all_requires_satisfiable",
+      "no_dead_requires"
+    ],
+    "witness": {
+      "is_out_dir_safe": true,
+      "is_sanitized": true,
+      "out_bytes": 0
+    },
+    "counterexamples": {
+      "E_OUTPUT_TOO_LARGE": {
+        "is_out_dir_safe": true,
+        "is_sanitized": true,
+        "out_bytes": 10485761
+      },
+      "E_UNSAFE_OUT_DIR": {
+        "is_out_dir_safe": false,
+        "is_sanitized": true,
+        "out_bytes": 0
+      },
+      "E_UNSANITIZED_OUTPUT": {
+        "is_out_dir_safe": true,
+        "is_sanitized": false,
+        "out_bytes": 0
+      }
+    },
+    "digest": "fdf01181d7fdfa048c042d015dc547247e6ec17dd28f7e76917a5ebaaf3ec986"
+  },
+  {
+    "version": "1.0",
+    "module_hash": "ecccf867a0aa307397101af0222afdced0e1eb1f501976c706b94fb624a24c29",
+    "unit": "worker_policy",
+    "kind": "memory",
+    "rlimit": 500000,
+    "proven_properties": [
+      "all_requires_satisfiable",
+      "no_dead_requires"
+    ],
+    "witness": {
+      "max_attach_mb": 1,
+      "max_attachments": 0,
+      "max_hourly_dispatches": 1,
+      "max_output_bytes": 1024,
+      "prompt_max_chars": 1
+    },
+    "counterexamples": {
+      "E_POLICY_ATTACH_COUNT_CAP": {
+        "max_attach_mb": 1,
+        "max_attachments": 6,
+        "max_hourly_dispatches": 1,
+        "max_output_bytes": 1024,
+        "prompt_max_chars": 32000
+      },
+      "E_POLICY_ATTACH_SIZE_CAP": {
+        "max_attach_mb": 11,
+        "max_attachments": 5,
+        "max_hourly_dispatches": 1,
+        "max_output_bytes": 1024,
+        "prompt_max_chars": 32000
+      },
+      "E_POLICY_HOURLY_RATE_CAP": {
+        "max_attach_mb": 10,
+        "max_attachments": 5,
+        "max_hourly_dispatches": 31,
+        "max_output_bytes": 1024,
+        "prompt_max_chars": 32000
+      },
+      "E_POLICY_OUTPUT_CAP": {
+        "max_attach_mb": 10,
+        "max_attachments": 5,
+        "max_hourly_dispatches": 30,
+        "max_output_bytes": 10485761,
+        "prompt_max_chars": 32000
+      },
+      "E_POLICY_PROMPT_CAP": {
+        "max_attach_mb": 1,
+        "max_attachments": 0,
+        "max_hourly_dispatches": 1,
+        "max_output_bytes": 1024,
+        "prompt_max_chars": 32001
+      }
+    },
+    "digest": "1be686709c878c2b03a72abc6f85286182f195a116dca37f4a23cc239afcc3c1"
+  }
+]

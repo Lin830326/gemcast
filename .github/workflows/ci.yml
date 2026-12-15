@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Run full test suite
+        run: npm test
+
+      - name: Verify policy configuration
+        run: node src/cli.ts policy-check
+
+      - name: Validate bash launcher syntax (Linux)
+        if: runner.os == 'Linux'
+        run: bash -n scripts/start-worker-chrome.sh
+
+      - name: Validate PowerShell launcher syntax (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errs = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $PWD 'scripts/start-worker-chrome.ps1'),
+            [ref]$tokens,
+            [ref]$errs
+          )
+          if ($errs.Count -gt 0) {
+            $errs | ForEach-Object { Write-Error $_.Message }
+            exit 1
+          }
+          Write-Host 'PS_SYNTAX_OK (0 errors)'

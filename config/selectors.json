@@ -1,0 +1,94 @@
+{
+  "promptInput": [
+    "rich-textarea div[contenteditable='true'][role='textbox']",
+    "div.ql-editor[contenteditable='true']",
+    "div[contenteditable='true'][aria-label*='Gemini' i]",
+    "div[contenteditable='true'][role='textbox']"
+  ],
+  "sendButton": [
+    "button.send-button:not([disabled])",
+    "button[aria-label*='Send' i]:not([disabled])",
+    "button[aria-label*='傳送']:not([disabled])",
+    "button[aria-label*='提交']:not([disabled])"
+  ],
+  "stopButton": [
+    "button[aria-label*='Stop' i]",
+    "button[aria-label*='停止']",
+    "button.stop-button",
+    "mat-icon[fonticon='stop']"
+  ],
+  "responseContainer": [
+    "model-response",
+    "message-content",
+    "response-container"
+  ],
+  "responseMarkdown": [
+    ".markdown",
+    ".model-response-text",
+    "message-content .markdown"
+  ],
+  "userMessage": [
+    "user-query",
+    ".query-text",
+    "user-query-content"
+  ],
+  "fileInput": [
+    "input[type='file']"
+  ],
+  "uploadTrigger": [
+    "button[aria-label*='上傳與工具']",
+    "button[aria-label*='Upload' i]",
+    "button[aria-label*='上傳']",
+    "button[aria-label*='Add files' i]",
+    "button[aria-label*='新增檔案']"
+  ],
+  "newChatButton": [
+    "a[href='/app']",
+    "button[aria-label*='New chat' i]",
+    "button[aria-label*='新增對話']"
+  ],
+  "surfaceButton": [
+    "button.gem-segmented-button-action"
+  ],
+  "modelPickerButton": [
+    "button[data-test-id='bard-mode-menu-button']",
+    "button.input-area-switch"
+  ],
+  "toolsMenuButton": [
+    "button[aria-label*='上傳與工具']",
+    "button[aria-label*='工具']",
+    "button[aria-label*='Tools' i]"
+  ],
+  "modeButtons": {
+    "deep_research": [
+      "button[aria-label*='Deep Research' i]",
+      "button[data-test-id*='deep-research' i]"
+    ],
+    "image": [
+      "button[aria-label*='Image' i]",
+      "button[aria-label*='圖片']",
+      "button[data-test-id*='image' i]"
+    ],
+    "canvas": [
+      "button[aria-label*='Canvas' i]",
+      "button[data-test-id*='canvas' i]"
+    ]
+  },
+  "researchPlanConfirmButton": [
+    "button[aria-label*='Start research' i]",
+    "button[aria-label*='開始研究']",
+    "button[data-test-id*='confirm-research' i]"
+  ],
+  "authIndicators": [
+    "a[href*='accounts.google.com/ServiceLogin']",
+    "a[href*='accounts.google.com/v3/signin']",
+    "button[aria-label*='Sign in' i]",
+    "button[aria-label*='登入']"
+  ],
+  "captchaIndicators": [
+    "iframe[src*='recaptcha']",
+    "iframe[src*='hcaptcha']",
+    "#captcha-form",
+    "form[action*='sorry']"
+  ]
+}

@@ -1,0 +1,5 @@
+state/
+out/
+*.log
+.DS_Store
+Thumbs.db

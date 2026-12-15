@@ -1,0 +1,8 @@
+{
+  "unit": "worker_policy",
+  "module": "worker_guard",
+  "epoch": 1,
+  "head_hash": "c67e124681936e22db9a945cd711af39709f0cee0e7f2b522db9578d8f43dad0",
+  "parent_hash": "genesis",
+  "updated_at_unix_micro": 1797311023848453
+}
