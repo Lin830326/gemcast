@@ -12,7 +12,7 @@ import {
   type GeminiThinkingLevel,
 } from './gemini_adapter.ts';
 
-export const MCP_SERVER_NAME = 'gemini-worker';
+export const MCP_SERVER_NAME = 'gemini-cdp-chrome-mcp';
 export const MCP_SERVER_VERSION = '0.1.0';
 export const MCP_PROTOCOL_VERSION = '2024-11-05';
 
@@ -20,7 +20,7 @@ export const MCP_TOOLS = [
   {
     name: 'gemini_health',
     description:
-      '檢查專屬隔離 Chrome Profile 與 gemini.google.com 分頁是否就緒、是否需要人工登入，以及本小時剩餘派工額度。',
+      '檢查專屬隔離 Chrome Profile 與 gemini.google.com 分頁是否就緒、是否需要人工登入，以及本機最近 60 分鐘的剩餘派工次數。此數字不代表 Google 帳戶額度。',
     inputSchema: {
       type: 'object',
       properties: {},
@@ -29,7 +29,7 @@ export const MCP_TOOLS = [
   {
     name: 'gemini_ask',
     description:
-      '透過零 Token 確定性 CDP 派單給隔離 Chrome 的網頁版 Gemini（經 A-Lang Z3 安全閘門把關，禁止外送 .env/.pem/.key/.ssh 等資安敏感路徑與憑證檔案），將回覆 Markdown 與生成圖片落盤至 outDir 並回傳檔案路徑與精簡預覽。',
+      '透過本機 CDP 將提示詞與指定附件送到隔離 Chrome 中的 Gemini 網頁版（經 A-Lang Z3 安全閘門把關，禁止外送 .env/.pem/.key/.ssh 等資安敏感路徑與憑證檔案），將回覆 Markdown 與生成圖片落盤至 outDir 並回傳檔案路徑與精簡預覽。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -419,7 +419,7 @@ export async function serveStdio(worker: GeminiWorker): Promise<void> {
         process.stdout.write(JSON.stringify(resp) + '\n');
       }
     } catch (err) {
-      process.stderr.write(`[gemini-worker] unhandled error: ${String(err)}\n`);
+      process.stderr.write(`[gemini-cdp-chrome-mcp] unhandled error: ${String(err)}\n`);
       if (msg.id !== undefined) {
         process.stdout.write(
           JSON.stringify({
@@ -442,7 +442,7 @@ if (isMain) {
     const worker = new GeminiWorker();
     await serveStdio(worker);
   } catch (err) {
-    process.stderr.write(`[gemini-worker] startup failed: ${String(err)}\n`);
+    process.stderr.write(`[gemini-cdp-chrome-mcp] startup failed: ${String(err)}\n`);
     process.exit(1);
   }
 }

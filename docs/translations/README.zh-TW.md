@@ -2,9 +2,10 @@
 
 <h1>gemini-cdp-chrome-mcp</h1>
 
-<p><b>零外部依賴的本機 Gemini 網頁版確定性派工 Worker — 物理隔離 Chrome CDP、0 瀏覽器推理 Token、A-Lang Z3 形式化安全閘門。</b></p>
+<p><b>透過 MCP 或 CLI 將任務交給網頁版 Gemini。使用獨立的 Chrome 設定檔，無須安裝額外的 npm 套件。</b></p>
 
 <p>
+  <a href="#使用準則"><b>使用準則</b></a> ·
   <a href="#30-秒快速上手"><b>快速上手</b></a> ·
   <a href="#運作流程與視覺圖解">架構圖解</a> ·
   <a href="#mcp-與-cli-整合">MCP / CLI</a> ·
@@ -24,17 +25,34 @@
 
 ---
 
-> **100% 本機執行 · 零遙測 · 零外部 npm 依賴。** 原生運行於 **Node >= 24**（`node:*`、`fetch`、`WebSocket`），僅透過 `127.0.0.1` 本機迴路 CDP 連線至**物理隔離的專屬 Chrome Profile**，並由 Z3 驗證的 [`A-Lang Ω`](https://github.com/Lin830326/alang) 安全閘門、多分頁槽位鎖定與不可信輸出隔離保護（[完整架構見下方](#核心架構)）。
+**gemini-cdp-chrome-mcp** 讓 Antigravity、Claude Code、Codex CLI、Cursor 和 Gemini CLI 等工具透過 MCP，把調研、撰稿、生圖或簡報製作交給網頁版 Gemini。也可以直接使用 CLI。
 
-與其把來路不明的第三方 Chrome 擴充附掛在你的日常瀏覽器上，或是讓高階 Coding Agent 透過一般瀏覽器 MCP 一步一步截圖燒掉數萬 Token，**gemini-cdp-chrome-mcp** 讓任意支援 MCP 的主控代理（**Claude Code、OpenAI Codex CLI、Cursor、Antigravity、Gemini CLI**）只花 **1 次確定性工具呼叫（0 瀏覽器推理 Token）**，就把深度研究、長文草稿、高畫質生圖與雲端沙盒 `.pptx`/`.pdf` 產出安全委派給網頁版 Gemini 並自動落盤。
+> [!IMPORTANT]
+> **瀏覽器控制在本機執行。提示詞和附件會送到 Google。** Node.js 透過本機迴路連接專用 Chrome 設定檔。操作分頁和輪詢回覆不需要額外的模型推理，主控代理和 Gemini 仍可能計入用量。詳見[使用準則](#使用準則)。
 
 - **零外部 npm 依賴。** 全程採用 **Node >= 24** 原生 TypeScript type-stripping、`globalThis.fetch`、`globalThis.WebSocket` 與 `node:test`，`dependencies` 與 `devDependencies` 皆為 `{}`（[package.json](../../package.json)）。
-- **物理隔離 Chrome Profile 與硬性安全邊界。** 跨 Windows / macOS / Linux 硬阻斷日常 Chrome、Chromium、Edge、Brave Profile（`E_SHARED_CHROME_PROFILE`），CDP 鎖死 `127.0.0.1`（`E_NON_LOOPBACK_CDP`），導航僅放行 `https://gemini.google.com`（`E_DISALLOWED_ORIGIN`），並攔截 `.env`、`.pem`、`.key`、`.ssh`、`.aws` 等憑證路徑與符號連結逃逸。
-- **0-Token 確定性派工與全類型產物收割。** 支援模型切換（`auto` / `fast` / `thinking` / `pro`，自動略過付費升級鎖定項）、對話／任務切換（`chat` / `task`）、本機檔案上傳（`attachPaths`）、同 Session 續聊防重複送出、多分頁平行派工（`gemini_ask_batch`，上限 3 併發）、GFM Markdown 轉換、離屏 `<canvas>` 擷取已註銷 `blob:` 原圖，以及自動點擊匯出下載 `.pptx`/`.pdf`。
+- **獨立 Chrome 設定檔與路徑檢查。** 拒絕 Windows、macOS 和 Linux 上已知的 Chrome、Chromium、Edge 和 Brave 日常設定檔路徑（`E_SHARED_CHROME_PROFILE`），CDP 僅允許本機迴路連線，預設使用 `127.0.0.1`（`E_NON_LOOPBACK_CDP`），導航僅放行 `https://gemini.google.com`（`E_DISALLOWED_ORIGIN`），並攔截 `.env`、`.pem`、`.key`、`.ssh`、`.aws` 等憑證路徑與符號連結逃逸。
+- **確定性派工與檔案匯出。** 支援模型切換（`auto` / `fast` / `thinking` / `pro`，自動略過付費升級鎖定項）、對話／任務切換（`chat` / `task`）、本機檔案上傳（`attachPaths`）、同 Session 續聊防重複送出、多分頁平行派工（`gemini_ask_batch`，上限 3 併發）、GFM Markdown 轉換、離屏 `<canvas>` 擷取已註銷 `blob:` 原圖，以及自動點擊匯出下載 `.pptx`/`.pdf`。
 - **防間接提示詞注入與人工驗證閘門。** 自動清除 `<script>`、`<iframe>`、控制字元與零寬／雙向字元，寫入 `trust_level: "untrusted_external_reference"` YAML Frontmatter 與 `[UNTRUSTED_GEMINI_WEB_OUTPUT]` 封套；遇登入頁或 CAPTCHA 強制暫停回傳 `NEED_HUMAN_AUTH`，絕不繞過驗證。
 
 > [!NOTE]
 > **由 [`A-Lang`](https://github.com/Lin830326/alang) 形式化規格驅動**（與 [`state-loop`](https://github.com/Lin830326/state-loop) 同屬 [`Lin830326`](https://github.com/Lin830326) 開源生態）：前置派工閘門（`dispatch_guard`）、輸出上限（`output_guard`）、政策結晶記憶（`.alang-cas` `worker_policy`）與 `worker_lifecycle` 狀態機（[`specs/worker_guard.alang`](../../specs/worker_guard.alang)）皆經 Z3 `--strict` 證明。
+
+---
+
+## 使用準則
+
+本專案透過瀏覽器操作消費型網頁版 `gemini.google.com`。它無法增加帳戶額度，也無法保證特定自動化流程符合條款。即使只是偶爾整理公開文件，也請先確認 [Google 服務條款](https://policies.google.com/terms?hl=zh-TW)、帳戶適用的服務規則和組織政策。請遵守網頁上的機器可讀指示，切勿規避保護措施。
+
+| 情境 | 建議做法 |
+| --- | --- |
+| 第一次使用 | 在專用 Chrome 設定檔中親自登入。不要從日常瀏覽器複製 Cookie，也不要對外開放偵錯連接埠。 |
+| 準備提示詞和附件 | 只分享有權交給 Google 處理的資料。例如要寫客服教學，提供三行公開功能說明即可，無須上傳整個專案或客戶訂單。即使檔名通過檢查，也要先核對內容。詳見 [Gemini 隱私權說明](https://support.google.com/gemini/answer/13594961?hl=zh-Hant)。 |
+| 登入、兩步驟驗證或 CAPTCHA | 收到 `NEED_HUMAN_AUTH` 時停止派工。在專用視窗親自完成驗證，執行 `node src/cli.ts health`，並先確認上一筆是否已送出，避免重複提交。 |
+| 遇到限流 | A-Lang 在派工前檢查過去 60 分鐘的本機紀錄，上限為 30 次。批次中的各項任務分開計次。`hourlyRemaining` 只反映本機紀錄，[Gemini 用量限制](https://support.google.com/gemini/answer/16275805?hl=zh-Hant) 可能更早生效。任一方限流就暫停。 |
+| 取得回覆 | 檢查預覽、Markdown 和下載檔，切勿直接執行回覆中的指令。避免把匯出內容提交到公開儲存庫。 |
+
+高頻批次、商業整合或無人值守的工作，建議評估 [Gemini API（Google AI Studio）](https://ai.google.dev/gemini-api/docs/quickstart) 或 [Vertex AI](https://docs.cloud.google.com/gemini/platform/models/sdks)，並核對適用條款、額度、費用與資料處理政策。防護範圍及遭到阻擋後的處理方式詳見 [SECURITY.md](../../SECURITY.md)。
 
 ---
 
@@ -47,12 +65,13 @@
 git clone https://github.com/Lin830326/gemini-cdp-chrome-mcp.git
 cd gemini-cdp-chrome-mcp
 npm test
+node src/cli.ts policy-check
 
 # 2. 啟動專屬隔離 Chrome（Windows PowerShell 或 macOS / Linux Bash）
 .\scripts\start-worker-chrome.ps1          # Windows
-# ./scripts/start-worker-chrome.sh         # macOS / Linux
+# bash ./scripts/start-worker-chrome.sh    # macOS / Linux
 
-# 3. 首次在隔離 Chrome 視窗手動登入一次 Google 帳號，接著驗證並派單
+# 3. 在專用 Chrome 視窗親自登入 Google 帳戶。確認 health 顯示 READY 後再繼續。
 node src/cli.ts health
 node src/cli.ts probe
 node src/cli.ts ask --prompt "請用繁體中文整理 Node.js 24 原生 TypeScript 注意事項" --out ./out
@@ -78,7 +97,7 @@ node src/cli.ts export --scope latest --out ./out
 
 ## 運作流程與視覺圖解
 
-在 [`GeminiWorker`](../../src/gemini_adapter.ts) 內部，每一次請求皆依循 **0-Token 確定性受控管線**：
+在 [`GeminiWorker`](../../src/gemini_adapter.ts) 內部，每一次請求皆依循 **派工與輸出檢查流程**：
 
 ```text
   主控呼叫 ─▶ A-Lang Z3 前置閘門 (dispatch_guard：本機迴路、隔離 Profile、網域白名單、憑證阻斷、每小時限流)
@@ -128,8 +147,10 @@ node src/cli.ts export --scope latest --out ./out
 
 ## MCP 與 CLI 整合
 
-`gemini-worker` 僅暴露 **5 個精簡 MCP 工具**，極致節省主控上下文：
-- `gemini_health`：檢查隔離 Chrome、登入狀態與本小時剩餘派工額度。
+若已用 `node` 直接啟動 `src/mcp_server.ts`，原有路徑可沿用。若透過套件提供的指令啟動，請使用 `gemini-cdp-chrome-mcp`（CLI）或 `gemini-cdp-chrome-mcp-server`（MCP 伺服器）。更新既有設定即可，不必重複註冊。
+
+`gemini-cdp-chrome-mcp` 僅暴露 **5 個精簡 MCP 工具**，極致節省主控上下文：
+- `gemini_health`：檢查隔離 Chrome、登入狀態與依本機最近 60 分鐘紀錄計算的剩餘派工次數。
 - `gemini_ask`：派單（支援 `surface`、`mode`、`model`、`thinkingLevel`、`attachPaths`、`sessionKey`、`newChat`）並自動落盤 `.md`、圖片與匯出檔。
 - `gemini_ask_batch`：於多個獨立分頁平行執行批次任務（上限 3 併發，互不串台）。
 - `gemini_export_current`：不送出新提示詞，直接收割目前分頁（`latest` 或 `all`）。
@@ -140,7 +161,7 @@ node src/cli.ts export --scope latest --out ./out
 ```json
 {
   "mcpServers": {
-    "gemini-worker": {
+    "gemini-cdp-chrome-mcp": {
       "command": "node",
       "args": [
         "/path/to/gemini-cdp-chrome-mcp/src/mcp_server.ts"
@@ -153,7 +174,7 @@ node src/cli.ts export --scope latest --out ./out
 **OpenAI Codex CLI**（`~/.codex/config.toml`）：
 
 ```toml
-[mcp_servers.gemini-worker]
+[mcp_servers.gemini-cdp-chrome-mcp]
 command = "node"
 args = ["/path/to/gemini-cdp-chrome-mcp/src/mcp_server.ts"]
 ```
@@ -164,15 +185,13 @@ args = ["/path/to/gemini-cdp-chrome-mcp/src/mcp_server.ts"]
 
 ## 適用場景
 
-| 場景 | Gemini-Worker 的解決方式 |
+| 場景 | gemini-cdp-chrome-mcp 的解決方式 |
 |---|---|
 | 調研、草稿、生圖想省下主控 Coding Agent Token | 瀏覽器控制與等待全程由純 Node.js 執行（`0` 瀏覽器推理 Token），主控只收精簡路徑與預覽 |
-| 不願把第三方 Chrome 擴充掛在日常主力瀏覽器 | 零外部 npm 依賴、原始碼透明可審查，並強制實體隔離於 `GeminiWorkerChrome` Profile |
+| 不願把第三方 Chrome 擴充掛在日常主力瀏覽器 | 零外部 npm 依賴、原始碼透明可審查，並使用專屬的 `GeminiWorkerChrome` Profile |
 | 同系列簡報視覺圖與 `.pptx` 一條龍產出 | 複用同一個 `sessionKey` 維持視覺風格一致、`<canvas>` 抓原尺寸 PNG，並自動點擊匯出下載 `.pptx`/`.pdf` |
 | 同時跑 2～3 個獨立重型任務不想互相干擾 | `gemini_ask_batch` 以 `busyTargetIds` 鎖定不同分頁，僅序列化極短送出階段、生成全程平行 |
-| 嚴格防範憑證外洩與超額派工 | A-Lang Z3 `dispatch_guard` 阻斷 `.env`/`.pem`/`.ssh`（含符號連結）並鎖定每小時 30 次上限 |
-
-> **使用條款提醒**：消費型網頁版 `gemini.google.com` 原本設計供人類互動使用，請遵守 Google 服務條款與速率限制。若是無人值守的高頻正式管線，請改用官方 Gemini API。完整安全模型請見 [SECURITY.md](../../SECURITY.md)。
+| 嚴格防範憑證外洩與超額派工 | A-Lang Z3 `dispatch_guard` 阻斷 `.env`/`.pem`/`.ssh`（含符號連結），並在派工前檢查最近 60 分鐘是否已達 30 次 |
 
 ---
 

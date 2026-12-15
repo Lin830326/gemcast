@@ -57,7 +57,7 @@ function emitJson(obj: unknown, compact: boolean): void {
 
 function printHelp(): void {
   const lines = [
-    'gemini-worker CLI (零依賴 Node.js 24 + A-Lang 2.2.1)',
+    'gemini-cdp-chrome-mcp CLI (零依賴 Node.js 24 + A-Lang 2.2.1)',
     '',
     '用法：',
     '  node src/cli.ts health [--compact]',
@@ -223,6 +223,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((err) => {
-  process.stderr.write(`[gemini-worker cli] ${String(err)}\n`);
+  process.stderr.write(`[gemini-cdp-chrome-mcp cli] ${String(err)}\n`);
   process.exit(1);
 });

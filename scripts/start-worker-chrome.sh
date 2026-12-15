@@ -61,7 +61,7 @@ VERSION_URL="http://127.0.0.1:${PORT}/json/version"
 # 2. Check if CDP port is already responding
 if curl -fsS --max-time 2 "$VERSION_URL" >/dev/null 2>&1; then
   if [[ -f "$MARKER_PATH" ]] && grep -q "\"$MARKER_TAG\"" "$MARKER_PATH" && grep -q "\"port\": ${PORT}" "$MARKER_PATH"; then
-    echo "[gemini-worker] Isolated Chrome is already running on 127.0.0.1:${PORT} (Profile: ${PROFILE_DIR})."
+    echo "[gemini-cdp-chrome-mcp] Isolated Chrome is already running on 127.0.0.1:${PORT} (Profile: ${PROFILE_DIR})."
     exit 0
   fi
   echo "Port 127.0.0.1:${PORT} is already occupied by an unmarked browser/process. Refusing to attach." >&2
@@ -125,7 +125,7 @@ if [[ "$READY" -ne 1 ]]; then
   exit 1
 fi
 
-echo "[gemini-worker] Isolated Chrome is ready!"
+echo "[gemini-cdp-chrome-mcp] Isolated Chrome is ready!"
 echo "  CDP        : http://127.0.0.1:${PORT}"
 echo "  ProfileDir : ${PROFILE_DIR}"
 echo "  First run: sign in to your Google account manually in the opened Chrome window, then run: node src/cli.ts health"

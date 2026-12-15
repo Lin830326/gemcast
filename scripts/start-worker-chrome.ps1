@@ -46,7 +46,7 @@ if ($alreadyListening) {
         try {
             $m = Get-Content -Path $markerPath -Raw -Encoding UTF8 | ConvertFrom-Json
             if ($m.marker -eq $markerTag -and [int]$m.port -eq $Port) {
-                Write-Host "[gemini-worker] 隔離 Chrome 已在 127.0.0.1:$Port 運行中（Profile：$resolvedProfile）。" -ForegroundColor Green
+                Write-Host "[gemini-cdp-chrome-mcp] 隔離 Chrome 已在 127.0.0.1:$Port 運行中（Profile：$resolvedProfile）。" -ForegroundColor Green
                 exit 0
             }
         } catch {
@@ -112,7 +112,7 @@ if (-not $ready) {
     exit 1
 }
 
-Write-Host "[gemini-worker] 隔離 Chrome 已啟動並就緒！" -ForegroundColor Green
+Write-Host "[gemini-cdp-chrome-mcp] 隔離 Chrome 已啟動並就緒！" -ForegroundColor Green
 Write-Host "  Browser    : $browserVer"
 Write-Host "  CDP        : http://127.0.0.1:$Port"
 Write-Host "  ProfileDir : $resolvedProfile"

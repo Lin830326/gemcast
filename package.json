@@ -11,7 +11,7 @@
   "bugs": {
     "url": "https://github.com/Lin830326/gemini-cdp-chrome-mcp/issues"
   },
-  "description": "Zero-dependency local Gemini Web worker for AI agents (Claude Code, Codex, Cursor, Antigravity, Gemini CLI) — isolated Chrome CDP, 0 browser tokens, and A-Lang Z3 guards.",
+  "description": "Zero-dependency local Gemini Web worker for AI agents (Claude Code, Codex, Cursor, Antigravity, Gemini CLI) — isolated Chrome CDP, deterministic browser control, and A-Lang Z3 guards.",
   "keywords": [
     "mcp",
     "gemini",
@@ -23,8 +23,8 @@
     "ai-agent"
   ],
   "bin": {
-    "gemini-worker": "./src/cli.ts",
-    "gemini-worker-mcp": "./src/mcp_server.ts"
+    "gemini-cdp-chrome-mcp": "./src/cli.ts",
+    "gemini-cdp-chrome-mcp-server": "./src/mcp_server.ts"
   },
   "engines": {
     "node": ">=24"

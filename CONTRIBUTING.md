@@ -1,6 +1,6 @@
-# Contributing to `gemini-worker`
+# Contributing to `gemini-cdp-chrome-mcp`
 
-Thank you for your interest in contributing! `gemini-worker` prioritizes **minimalism, zero supply-chain bloat, and provable safety invariants**.
+Thank you for your interest in contributing! `gemini-cdp-chrome-mcp` prioritizes **minimalism, zero supply-chain bloat, and provable safety invariants**.
 
 ## Prerequisites
 
