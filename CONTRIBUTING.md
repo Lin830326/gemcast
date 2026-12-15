@@ -5,7 +5,7 @@ Thank you for your interest in contributing! `gemini-worker` prioritizes **minim
 ## Prerequisites
 
 - **Node.js `>= 24`** (native TypeScript type-stripping, `fetch`, `WebSocket`, and `node:test`)
-- **Optional**: `alang` CLI `>= 2.2.1` if you modify `specs/worker_guard.alang`
+- **Optional**: [`alang` CLI `>= 2.2.1`](https://github.com/Lin830326/alang) if you modify `specs/worker_guard.alang`
 
 ## Development Workflow
 

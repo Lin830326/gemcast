@@ -1,17 +1,17 @@
 {
-  "name": "gemini-worker",
+  "name": "gemini-cdp-chrome-mcp",
   "version": "0.1.0",
   "type": "module",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Lin830326/gemini-worker.git"
+    "url": "https://github.com/Lin830326/gemini-cdp-chrome-mcp.git"
   },
-  "homepage": "https://github.com/Lin830326/gemini-worker#readme",
+  "homepage": "https://github.com/Lin830326/gemini-cdp-chrome-mcp#readme",
   "bugs": {
-    "url": "https://github.com/Lin830326/gemini-worker/issues"
+    "url": "https://github.com/Lin830326/gemini-cdp-chrome-mcp/issues"
   },
-  "description": "Zero-dependency, A-Lang Z3-guarded local Gemini Web deterministic worker (MCP Stdio Server + CLI) with isolated Chrome profile support.",
+  "description": "Zero-dependency local Gemini Web worker for AI agents (Claude Code, Codex, Cursor, Antigravity, Gemini CLI) — isolated Chrome CDP, 0 browser tokens, and A-Lang Z3 guards.",
   "keywords": [
     "mcp",
     "gemini",

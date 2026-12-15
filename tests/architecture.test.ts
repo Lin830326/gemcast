@@ -64,7 +64,11 @@ test('開源完整性：必備文件、跨平台腳本與 CI 工作流皆須存�
     'SECURITY.md',
     'CONTRIBUTING.md',
     'README.md',
-    'README.zh-TW.md',
+    'docs/translations/README.zh-TW.md',
+    'docs/assets/logo.svg',
+    'docs/assets/architecture.png',
+    'docs/assets/smart-routing.png',
+    'docs/assets/security-comparison.png',
     'scripts/start-worker-chrome.ps1',
     'scripts/start-worker-chrome.sh',
     'skill/SKILL.md',
@@ -83,7 +87,7 @@ test('開源衛生檢查：專案檔案不得殘留真實個人家目錄路徑�
   const scanRoots = ['src', 'tests', 'config', 'scripts', 'skill', 'specs', '.github'];
   const filesToScan: string[] = [
     path.join(PROJECT_ROOT, 'README.md'),
-    path.join(PROJECT_ROOT, 'README.zh-TW.md'),
+    path.join(PROJECT_ROOT, 'docs', 'translations', 'README.zh-TW.md'),
     path.join(PROJECT_ROOT, 'SECURITY.md'),
     path.join(PROJECT_ROOT, 'CONTRIBUTING.md'),
     path.join(PROJECT_ROOT, 'package.json'),
