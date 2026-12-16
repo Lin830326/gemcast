@@ -33,6 +33,7 @@ function setupIsolatedProfile(port: number): { root: string; profileDir: string;
 class MockCdpSession implements CdpSessionLike {
   insertedTexts: string[] = [];
   navigatedUrls: string[] = [];
+  sentMethods: string[] = [];
   private evalCallCount = 0;
   private readonly handlers: Array<(expr: string) => unknown>;
 
@@ -40,7 +41,8 @@ class MockCdpSession implements CdpSessionLike {
     this.handlers = handlers;
   }
 
-  async send<T = Record<string, unknown>>(): Promise<T> {
+  async send<T = Record<string, unknown>>(method: string): Promise<T> {
+    this.sentMethods.push(method);
     return {} as T;
   }
 
@@ -207,7 +209,11 @@ test('GeminiWorker.ask：完整快樂路徑落盤 .md 與圖片並推進 A-Lang 
     assert.ok(mdContent.includes('# 測試報告'));
     assert.deepEqual(session.insertedTexts, ['測試派單']);
   } finally {
-    fs.rmSync(env.root, { recursive: true, force: true });
+    try {
+      fs.rmSync(env.root, { recursive: true, force: true, maxRetries: 6, retryDelay: 80 });
+    } catch {
+      // ignore transient Windows AV handle on %TEMP% cleanup
+    }
   }
 });
 
@@ -246,7 +252,11 @@ test('GeminiWorker.ask：資安敏感路徑或憑證（.ssh / .env）在接觸 C
     assert.ok(attachRes.ruleErrors?.includes('E_CONFIDENTIAL_WORKSPACE'));
     assert.equal(cdp.listTargetsCalls, 0);
   } finally {
-    fs.rmSync(env.root, { recursive: true, force: true });
+    try {
+      fs.rmSync(env.root, { recursive: true, force: true, maxRetries: 6, retryDelay: 80 });
+    } catch {
+      // ignore transient Windows AV handle on %TEMP% cleanup
+    }
   }
 });
 
@@ -273,7 +283,11 @@ test('GeminiWorker.ask：未隔離日常 Profile 必須以 E_SHARED_CHROME_PROFI
     assert.ok(res.ruleErrors?.includes('E_SHARED_CHROME_PROFILE'));
     assert.equal(cdp.listTargetsCalls, 0);
   } finally {
-    fs.rmSync(env.root, { recursive: true, force: true });
+    try {
+      fs.rmSync(env.root, { recursive: true, force: true, maxRetries: 6, retryDelay: 80 });
+    } catch {
+      // ignore transient Windows AV handle on %TEMP% cleanup
+    }
   }
 });
 
@@ -302,7 +316,11 @@ test('GeminiWorker.ask：遇到登入或驗證碼強制暫停並回傳 NEED_HUMA
     assert.equal(res.status, 'NEED_HUMAN_AUTH');
     assert.equal(res.lifecycle, 'awaiting_human_auth');
   } finally {
-    fs.rmSync(env.root, { recursive: true, force: true });
+    try {
+      fs.rmSync(env.root, { recursive: true, force: true, maxRetries: 6, retryDelay: 80 });
+    } catch {
+      // ignore transient Windows AV handle on %TEMP% cleanup
+    }
   }
 });
 
@@ -335,7 +353,11 @@ test('GeminiWorker.ask：每小時派工達 30 次上限時以 E_HOURLY_RATE_LIM
     assert.ok(res.ruleErrors?.includes('E_HOURLY_RATE_LIMIT'));
     assert.equal(cdp.listTargetsCalls, 0);
   } finally {
-    fs.rmSync(env.root, { recursive: true, force: true });
+    try {
+      fs.rmSync(env.root, { recursive: true, force: true, maxRetries: 6, retryDelay: 80 });
+    } catch {
+      // ignore transient Windows AV handle on %TEMP% cleanup
+    }
   }
 });
 
@@ -380,7 +402,11 @@ test('GeminiWorker.exportCurrent 與 probeSelectors：可唯讀收割分頁與�
     assert.equal(probed.ok, true);
     assert.equal(probed.matches?.promptInput.count, 1);
   } finally {
-    fs.rmSync(env.root, { recursive: true, force: true });
+    try {
+      fs.rmSync(env.root, { recursive: true, force: true, maxRetries: 6, retryDelay: 80 });
+    } catch {
+      // ignore transient Windows AV handle on %TEMP% cleanup
+    }
   }
 });
 
@@ -459,7 +485,11 @@ test('GeminiWorker.ask：支援 surface / model 切換且遇到 upsell 選項安
     assert.equal(res.status, 'COMPLETED', JSON.stringify(res));
     assert.ok(res.warnings?.includes('MODEL_UPSELL_OR_DISABLED:pro'));
   } finally {
-    fs.rmSync(env.root, { recursive: true, force: true });
+    try {
+      fs.rmSync(env.root, { recursive: true, force: true, maxRetries: 6, retryDelay: 80 });
+    } catch {
+      // ignore transient Windows AV handle on %TEMP% cleanup
+    }
   }
 });
 
@@ -572,6 +602,392 @@ test('GeminiWorker.askBatch：雙分頁平行派工自動分配不同 tabId 且�
     assert.notEqual(batch.results[0].tabId, batch.results[1].tabId);
     assert.equal(new Set(connectedWsUrls).size, 2);
   } finally {
-    fs.rmSync(env.root, { recursive: true, force: true });
+    try {
+      fs.rmSync(env.root, { recursive: true, force: true, maxRetries: 6, retryDelay: 80 });
+    } catch {
+      // ignore transient Windows AV handle on %TEMP% cleanup
+    }
+  }
+});
+
+test('GeminiWorker.ask：零搶焦點（絕不呼叫 Page.bringToFront）且啟用模擬焦點與頁內 settled:true 單輪完成', async () => {
+  const policy = loadPolicy();
+  const env = setupIsolatedProfile(policy.cdpPort);
+  try {
+    const session = new MockCdpSession([
+      () => ({ url: 'https://gemini.google.com/app', hasAuthIndicator: false, hasCaptcha: false }),
+      () => 0,
+      () => true,
+      () => true,
+      () => true,
+      // Single long-poll returning settled: true immediately breaks the poll loop
+      () => ({
+        url: 'https://gemini.google.com/app/settled',
+        hasAuthIndicator: false,
+        hasCaptcha: false,
+        responseCount: 1,
+        isGenerating: false,
+        hasResearchConfirm: false,
+        latestTextLen: 20,
+        latestImageCount: 0,
+        imagesPending: 0,
+        settled: true,
+      }),
+      () => ({ url: 'https://gemini.google.com/app/settled', markdown: '事件驅動單輪完成', images: [] }),
+    ]);
+
+    const worker = new GeminiWorker({
+      policy,
+      cdpClient: new MockCdpClient([DEFAULT_TARGET], () => session),
+      rateLimiter: new HourlyRateLimiter(env.stateDir),
+      profileDir: env.profileDir,
+      pollIntervalMs: 5,
+    });
+
+    const res = await worker.ask({
+      prompt: '測試零搶焦點與長輪詢',
+      outDir: env.outDir,
+      workspacePath: env.root,
+    });
+
+    assert.equal(res.status, 'COMPLETED', JSON.stringify(res));
+    assert.equal(session.sentMethods.includes('Page.bringToFront'), false);
+    assert.equal(session.sentMethods.includes('Emulation.setFocusEmulationEnabled'), true);
+    assert.equal(session.sentMethods.includes('Page.setWebLifecycleState'), true);
+  } finally {
+    try {
+      fs.rmSync(env.root, { recursive: true, force: true, maxRetries: 6, retryDelay: 80 });
+    } catch {
+      // ignore transient Windows AV handle on %TEMP% cleanup
+    }
+  }
+});
+
+test('GeminiWorker.ask：輪詢期間 WS 斷線可自動重連同分頁並完成，且絕不重送 prompt', async () => {
+  const policy = loadPolicy();
+  const env = setupIsolatedProfile(policy.cdpPort);
+  const allInserted: string[] = [];
+  let connectCount = 0;
+
+  const firstSession = new MockCdpSession([
+    () => ({ url: 'https://gemini.google.com/app', hasAuthIndicator: false, hasCaptcha: false }),
+    () => 0,
+    () => true,
+    () => true,
+    () => true,
+    () => {
+      throw new Error('CDP WebSocket closed before response');
+    },
+  ]);
+  const origInsert1 = firstSession.insertText.bind(firstSession);
+  firstSession.insertText = async (t: string) => {
+    allInserted.push(t);
+    return origInsert1(t);
+  };
+
+  const reconnectedSession = new MockCdpSession([
+    () => ({
+      url: 'https://gemini.google.com/app/rec',
+      hasAuthIndicator: false,
+      hasCaptcha: false,
+      responseCount: 1,
+      isGenerating: false,
+      hasResearchConfirm: false,
+      latestTextLen: 15,
+      latestImageCount: 0,
+      imagesPending: 0,
+      settled: true,
+    }),
+    () => ({ url: 'https://gemini.google.com/app/rec', markdown: '重連後順利收割', images: [] }),
+  ]);
+  const origInsert2 = reconnectedSession.insertText.bind(reconnectedSession);
+  reconnectedSession.insertText = async (t: string) => {
+    allInserted.push(t);
+    return origInsert2(t);
+  };
+
+  const cdp: CdpClientLike = {
+    async getVersion() {
+      return { Browser: 'Chrome/158-mock' };
+    },
+    async listTargets() {
+      return [DEFAULT_TARGET];
+    },
+    async newTab(url) {
+      return { ...DEFAULT_TARGET, url };
+    },
+    async connectTarget() {
+      connectCount += 1;
+      return connectCount === 1 ? firstSession : reconnectedSession;
+    },
+  };
+
+  try {
+    const worker = new GeminiWorker({
+      policy,
+      cdpClient: cdp,
+      rateLimiter: new HourlyRateLimiter(env.stateDir),
+      profileDir: env.profileDir,
+      pollIntervalMs: 5,
+    });
+
+    const res = await worker.ask({
+      prompt: '不可重複送出的任務',
+      outDir: env.outDir,
+      workspacePath: env.root,
+    });
+
+    assert.equal(res.status, 'COMPLETED', JSON.stringify(res));
+    assert.equal(connectCount, 2);
+    assert.deepEqual(allInserted, ['不可重複送出的任務']);
+    assert.ok(res.warnings?.includes('CDP_SESSION_RECONNECTED'));
+  } finally {
+    try {
+      fs.rmSync(env.root, { recursive: true, force: true, maxRetries: 6, retryDelay: 80 });
+    } catch {
+      // ignore transient Windows AV handle on %TEMP% cleanup
+    }
+  }
+});
+
+test('GeminiWorker.ask：分頁於生成途中被關閉時回傳 E_TARGET_LOST 且不重送', async () => {
+  const policy = loadPolicy();
+  const env = setupIsolatedProfile(policy.cdpPort);
+  let targetAlive = true;
+
+  const session = new MockCdpSession([
+    () => ({ url: 'https://gemini.google.com/app', hasAuthIndicator: false, hasCaptcha: false }),
+    () => 0,
+    () => true,
+    () => true,
+    () => true,
+    () => {
+      targetAlive = false;
+      throw new Error('CDP WebSocket closed before response');
+    },
+  ]);
+
+  const cdp: CdpClientLike = {
+    async getVersion() {
+      return { Browser: 'Chrome/158-mock' };
+    },
+    async listTargets() {
+      return targetAlive ? [DEFAULT_TARGET] : [];
+    },
+    async newTab(url) {
+      return { ...DEFAULT_TARGET, url };
+    },
+    async connectTarget() {
+      return session;
+    },
+  };
+
+  try {
+    const worker = new GeminiWorker({
+      policy,
+      cdpClient: cdp,
+      rateLimiter: new HourlyRateLimiter(env.stateDir),
+      profileDir: env.profileDir,
+      pollIntervalMs: 5,
+    });
+
+    const res = await worker.ask({
+      prompt: '分頁被關閉測試',
+      outDir: env.outDir,
+      workspacePath: env.root,
+    });
+
+    assert.equal(res.status, 'ERROR');
+    assert.ok(res.error?.includes('E_TARGET_LOST'), JSON.stringify(res));
+    assert.equal(session.insertedTexts.length, 1);
+  } finally {
+    try {
+      fs.rmSync(env.root, { recursive: true, force: true, maxRetries: 6, retryDelay: 80 });
+    } catch {
+      // ignore transient Windows AV handle on %TEMP% cleanup
+    }
+  }
+});
+
+test('GeminiWorker.ask：達 maxTabs 上限時回收 LRU 閒置分頁並強制導向新對話（不串台）', async () => {
+  const policy = { ...loadPolicy(), maxTabs: 2 };
+  const env = setupIsolatedProfile(policy.cdpPort);
+  const tabs: CdpTarget[] = [
+    { id: 'tab-1', type: 'page', title: 'G1', url: 'https://gemini.google.com/app/1', webSocketDebuggerUrl: 'ws://127.0.0.1:9222/devtools/page/tab-1' },
+    { id: 'tab-2', type: 'page', title: 'G2', url: 'https://gemini.google.com/app/2', webSocketDebuggerUrl: 'ws://127.0.0.1:9222/devtools/page/tab-2' },
+  ];
+  const navigatedByTab = new Map<string, string[]>();
+
+  function makeSession(tabId: string, expectFreshNavigate: boolean): MockCdpSession {
+    const handlers: Array<(expr: string) => unknown> = [
+      () => ({ url: 'https://gemini.google.com/app', hasAuthIndicator: false, hasCaptcha: false }),
+    ];
+    if (expectFreshNavigate) {
+      handlers.push(() => true); // waitForFreshGeminiReady after navigate
+    }
+    handlers.push(
+      () => 0,
+      () => true,
+      () => true,
+      () => true,
+      () => ({
+        url: 'https://gemini.google.com/app',
+        hasAuthIndicator: false,
+        hasCaptcha: false,
+        responseCount: 1,
+        isGenerating: false,
+        hasResearchConfirm: false,
+        latestTextLen: 10,
+        latestImageCount: 0,
+        imagesPending: 0,
+        settled: true,
+      }),
+      () => ({ url: 'https://gemini.google.com/app', markdown: `ok-${tabId}`, images: [] }),
+    );
+    const s = new MockCdpSession(handlers);
+    const origNav = s.navigate.bind(s);
+    s.navigate = async (u: string) => {
+      const list = navigatedByTab.get(tabId) ?? [];
+      list.push(u);
+      navigatedByTab.set(tabId, list);
+      return origNav(u);
+    };
+    return s;
+  }
+
+  let callIdx = 0;
+  const cdp: CdpClientLike = {
+    async getVersion() {
+      return { Browser: 'Chrome/158-mock' };
+    },
+    async listTargets() {
+      return tabs;
+    },
+    async newTab() {
+      throw new Error('should not open 3rd tab when maxTabs=2');
+    },
+    async connectTarget(wsUrl) {
+      callIdx += 1;
+      const tabId = wsUrl.endsWith('tab-1') ? 'tab-1' : 'tab-2';
+      return makeSession(tabId, callIdx === 3);
+    },
+  };
+
+  try {
+    const worker = new GeminiWorker({
+      policy,
+      cdpClient: cdp,
+      rateLimiter: new HourlyRateLimiter(env.stateDir),
+      profileDir: env.profileDir,
+      pollIntervalMs: 5,
+    });
+
+    const r1 = await worker.ask({ prompt: 'p1', sessionKey: 's1', outDir: env.outDir, workspacePath: env.root });
+    assert.equal(r1.status, 'COMPLETED');
+    assert.equal(r1.tabId, 'tab-1');
+
+    await new Promise((r) => setTimeout(r, 15));
+    const r2 = await worker.ask({ prompt: 'p2', sessionKey: 's2', outDir: env.outDir, workspacePath: env.root });
+    assert.equal(r2.status, 'COMPLETED');
+    assert.equal(r2.tabId, 'tab-2');
+
+    // 3rd session must evict LRU (tab-1) AND force navigate to fresh /app
+    const r3 = await worker.ask({ prompt: 'p3', sessionKey: 's3', outDir: env.outDir, workspacePath: env.root });
+    assert.equal(r3.status, 'COMPLETED', JSON.stringify(r3));
+    assert.equal(r3.tabId, 'tab-1');
+    assert.deepEqual(navigatedByTab.get('tab-1'), ['https://gemini.google.com/app']);
+  } finally {
+    try {
+      fs.rmSync(env.root, { recursive: true, force: true, maxRetries: 6, retryDelay: 80 });
+    } catch {
+      // ignore transient Windows AV handle on %TEMP% cleanup
+    }
+  }
+});
+
+test('GeminiWorker.ask：AbortSignal 取消立即中止並釋放分頁租約', async () => {
+  const policy = loadPolicy();
+  const env = setupIsolatedProfile(policy.cdpPort);
+  const controller = new AbortController();
+  try {
+    const session = new MockCdpSession([
+      () => ({ url: 'https://gemini.google.com/app', hasAuthIndicator: false, hasCaptcha: false }),
+      () => 0,
+      () => true,
+      () => true,
+      () => true,
+      () => {
+        controller.abort();
+        return {
+          url: 'https://gemini.google.com/app',
+          hasAuthIndicator: false,
+          hasCaptcha: false,
+          responseCount: 1,
+          isGenerating: true,
+          hasResearchConfirm: false,
+          latestTextLen: 5,
+          latestImageCount: 0,
+        };
+      },
+      () => true, // bestEffortStopGeneration
+    ]);
+
+    const worker = new GeminiWorker({
+      policy,
+      cdpClient: new MockCdpClient([DEFAULT_TARGET], () => session),
+      rateLimiter: new HourlyRateLimiter(env.stateDir),
+      profileDir: env.profileDir,
+      pollIntervalMs: 5,
+    });
+
+    const res = await worker.ask({
+      prompt: '可取消任務',
+      outDir: env.outDir,
+      workspacePath: env.root,
+      signal: controller.signal,
+    });
+
+    assert.equal(res.status, 'ERROR');
+    assert.ok(res.error?.includes('E_ABORTED'), JSON.stringify(res));
+  } finally {
+    try {
+      fs.rmSync(env.root, { recursive: true, force: true, maxRetries: 6, retryDelay: 80 });
+    } catch {
+      // ignore transient Windows AV handle on %TEMP% cleanup
+    }
+  }
+});
+
+test('GeminiWorker.ask：端點身分驗證失敗時由 A-Lang dispatch_guard 以 E_CDP_IDENTITY_MISMATCH 阻斷', async () => {
+  const policy = loadPolicy();
+  const env = setupIsolatedProfile(policy.cdpPort);
+  try {
+    const worker = new GeminiWorker({
+      policy,
+      rateLimiter: new HourlyRateLimiter(env.stateDir),
+      profileDir: env.profileDir,
+      endpointResolver: async () => ({
+        ok: false,
+        status: 'IDENTITY_MISMATCH',
+        code: 'E_CDP_IDENTITY_MISMATCH',
+        port: 9222,
+        details: 'browser GUID mismatch',
+      }),
+    });
+
+    const res = await worker.ask({
+      prompt: '應被端點閘門阻斷',
+      outDir: env.outDir,
+      workspacePath: env.root,
+    });
+
+    assert.equal(res.status, 'BLOCKED', JSON.stringify(res));
+    assert.ok(res.ruleErrors?.includes('E_CDP_IDENTITY_MISMATCH'), JSON.stringify(res));
+  } finally {
+    try {
+      fs.rmSync(env.root, { recursive: true, force: true, maxRetries: 6, retryDelay: 80 });
+    } catch {
+      // ignore transient Windows AV handle on %TEMP% cleanup
+    }
   }
 });

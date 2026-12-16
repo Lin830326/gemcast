@@ -1,0 +1,216 @@
+[
+  {
+    "version": "1.0",
+    "module_hash": "aa798748fb717d4ef585a0327a5ac8271830a91f86b11ab28138611451d73e84",
+    "unit": "dispatch_guard",
+    "kind": "rule",
+    "rlimit": 500000,
+    "proven_properties": [
+      "all_requires_satisfiable",
+      "no_dead_requires"
+    ],
+    "witness": {
+      "attach_count": 0,
+      "hourly_count": 0,
+      "is_allowed_origin": true,
+      "is_confidential_path": false,
+      "is_endpoint_verified": true,
+      "is_isolated_profile": true,
+      "is_loopback": true,
+      "max_attach_mb": 0,
+      "prompt_len": 1
+    },
+    "counterexamples": {
+      "E_ATTACHMENT_TOO_LARGE": {
+        "attach_count": 5,
+        "hourly_count": 0,
+        "is_allowed_origin": true,
+        "is_confidential_path": false,
+        "is_endpoint_verified": true,
+        "is_isolated_profile": true,
+        "is_loopback": true,
+        "max_attach_mb": 11,
+        "prompt_len": 1
+      },
+      "E_CDP_IDENTITY_MISMATCH": {
+        "attach_count": 0,
+        "hourly_count": 0,
+        "is_allowed_origin": true,
+        "is_confidential_path": false,
+        "is_endpoint_verified": false,
+        "is_isolated_profile": true,
+        "is_loopback": true,
+        "max_attach_mb": 0,
+        "prompt_len": 1
+      },
+      "E_CONFIDENTIAL_WORKSPACE": {
+        "attach_count": 0,
+        "hourly_count": 0,
+        "is_allowed_origin": true,
+        "is_confidential_path": true,
+        "is_endpoint_verified": true,
+        "is_isolated_profile": true,
+        "is_loopback": true,
+        "max_attach_mb": 0,
+        "prompt_len": 1
+      },
+      "E_DISALLOWED_ORIGIN": {
+        "attach_count": 0,
+        "hourly_count": 0,
+        "is_allowed_origin": false,
+        "is_confidential_path": false,
+        "is_endpoint_verified": true,
+        "is_isolated_profile": true,
+        "is_loopback": true,
+        "max_attach_mb": 0,
+        "prompt_len": 1
+      },
+      "E_HOURLY_RATE_LIMIT": {
+        "attach_count": 5,
+        "hourly_count": 30,
+        "is_allowed_origin": true,
+        "is_confidential_path": false,
+        "is_endpoint_verified": true,
+        "is_isolated_profile": true,
+        "is_loopback": true,
+        "max_attach_mb": 10,
+        "prompt_len": 1
+      },
+      "E_NON_LOOPBACK_CDP": {
+        "attach_count": 0,
+        "hourly_count": 0,
+        "is_allowed_origin": true,
+        "is_confidential_path": false,
+        "is_endpoint_verified": true,
+        "is_isolated_profile": true,
+        "is_loopback": false,
+        "max_attach_mb": 0,
+        "prompt_len": 1
+      },
+      "E_PROMPT_LEN_OUT_OF_RANGE": {
+        "attach_count": 0,
+        "hourly_count": 0,
+        "is_allowed_origin": true,
+        "is_confidential_path": false,
+        "is_endpoint_verified": true,
+        "is_isolated_profile": true,
+        "is_loopback": true,
+        "max_attach_mb": 0,
+        "prompt_len": 0
+      },
+      "E_SHARED_CHROME_PROFILE": {
+        "attach_count": 0,
+        "hourly_count": 0,
+        "is_allowed_origin": true,
+        "is_confidential_path": false,
+        "is_endpoint_verified": true,
+        "is_isolated_profile": false,
+        "is_loopback": true,
+        "max_attach_mb": 0,
+        "prompt_len": 1
+      },
+      "E_TOO_MANY_ATTACHMENTS": {
+        "attach_count": 6,
+        "hourly_count": 0,
+        "is_allowed_origin": true,
+        "is_confidential_path": false,
+        "is_endpoint_verified": true,
+        "is_isolated_profile": true,
+        "is_loopback": true,
+        "max_attach_mb": 0,
+        "prompt_len": 1
+      }
+    },
+    "digest": "20c1bbebacd8df809e1813b805e1c2415d8f5680988200a9d7ca948166878b5b"
+  },
+  {
+    "version": "1.0",
+    "module_hash": "aa798748fb717d4ef585a0327a5ac8271830a91f86b11ab28138611451d73e84",
+    "unit": "output_guard",
+    "kind": "rule",
+    "rlimit": 500000,
+    "proven_properties": [
+      "all_requires_satisfiable",
+      "no_dead_requires"
+    ],
+    "witness": {
+      "is_out_dir_safe": true,
+      "is_sanitized": true,
+      "out_bytes": 0
+    },
+    "counterexamples": {
+      "E_OUTPUT_TOO_LARGE": {
+        "is_out_dir_safe": true,
+        "is_sanitized": true,
+        "out_bytes": 10485761
+      },
+      "E_UNSAFE_OUT_DIR": {
+        "is_out_dir_safe": false,
+        "is_sanitized": true,
+        "out_bytes": 0
+      },
+      "E_UNSANITIZED_OUTPUT": {
+        "is_out_dir_safe": true,
+        "is_sanitized": false,
+        "out_bytes": 0
+      }
+    },
+    "digest": "a3db42ed3a41962431ce3e98efec989232ca16bd587e2d8c2c6c254ad64c14e4"
+  },
+  {
+    "version": "1.0",
+    "module_hash": "aa798748fb717d4ef585a0327a5ac8271830a91f86b11ab28138611451d73e84",
+    "unit": "worker_policy",
+    "kind": "memory",
+    "rlimit": 500000,
+    "proven_properties": [
+      "all_requires_satisfiable",
+      "no_dead_requires"
+    ],
+    "witness": {
+      "max_attach_mb": 1,
+      "max_attachments": 0,
+      "max_hourly_dispatches": 1,
+      "max_output_bytes": 1024,
+      "prompt_max_chars": 1
+    },
+    "counterexamples": {
+      "E_POLICY_ATTACH_COUNT_CAP": {
+        "max_attach_mb": 1,
+        "max_attachments": 6,
+        "max_hourly_dispatches": 1,
+        "max_output_bytes": 1024,
+        "prompt_max_chars": 32000
+      },
+      "E_POLICY_ATTACH_SIZE_CAP": {
+        "max_attach_mb": 11,
+        "max_attachments": 5,
+        "max_hourly_dispatches": 1,
+        "max_output_bytes": 1024,
+        "prompt_max_chars": 32000
+      },
+      "E_POLICY_HOURLY_RATE_CAP": {
+        "max_attach_mb": 10,
+        "max_attachments": 5,
+        "max_hourly_dispatches": 31,
+        "max_output_bytes": 1024,
+        "prompt_max_chars": 32000
+      },
+      "E_POLICY_OUTPUT_CAP": {
+        "max_attach_mb": 10,
+        "max_attachments": 5,
+        "max_hourly_dispatches": 30,
+        "max_output_bytes": 10485761,
+        "prompt_max_chars": 32000
+      },
+      "E_POLICY_PROMPT_CAP": {
+        "max_attach_mb": 1,
+        "max_attachments": 0,
+        "max_hourly_dispatches": 1,
+        "max_output_bytes": 1024,
+        "prompt_max_chars": 32001
+      }
+    },
+    "digest": "a08c4f8806f3f5453884842533a8ccd10304ed248c8ce7d006cccb0cdd20717d"
+  }
+]

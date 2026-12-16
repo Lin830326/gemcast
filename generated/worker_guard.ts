@@ -20,6 +20,7 @@ export type RuleResult = { ok: true } | { ok: false; errors: string[] };
 export interface DispatchGuardInput {
   is_loopback: boolean;
   is_isolated_profile: boolean;
+  is_endpoint_verified: boolean;
   is_allowed_origin: boolean;
   is_confidential_path: boolean;
   prompt_len: number;
@@ -32,6 +33,7 @@ export function check_dispatch_guard(input: DispatchGuardInput): RuleResult {
   const errors: string[] = [];
   if (typeof input.is_loopback !== 'boolean') errors.push("is_loopback:not_boolean");
   if (typeof input.is_isolated_profile !== 'boolean') errors.push("is_isolated_profile:not_boolean");
+  if (typeof input.is_endpoint_verified !== 'boolean') errors.push("is_endpoint_verified:not_boolean");
   if (typeof input.is_allowed_origin !== 'boolean') errors.push("is_allowed_origin:not_boolean");
   if (typeof input.is_confidential_path !== 'boolean') errors.push("is_confidential_path:not_boolean");
   if (typeof input.prompt_len !== 'number' || !Number.isInteger(input.prompt_len)) errors.push("prompt_len:not_integer");
@@ -45,6 +47,7 @@ export function check_dispatch_guard(input: DispatchGuardInput): RuleResult {
   if (errors.length > 0) return { ok: false, errors };
   if (!input.is_loopback) errors.push("E_NON_LOOPBACK_CDP");
   if (!input.is_isolated_profile) errors.push("E_SHARED_CHROME_PROFILE");
+  if (!input.is_endpoint_verified) errors.push("E_CDP_IDENTITY_MISMATCH");
   if (!input.is_allowed_origin) errors.push("E_DISALLOWED_ORIGIN");
   if (!(!input.is_confidential_path)) errors.push("E_CONFIDENTIAL_WORKSPACE");
   if (!((input.prompt_len >= 1) && (input.prompt_len <= 32000))) errors.push("E_PROMPT_LEN_OUT_OF_RANGE");

@@ -64,6 +64,23 @@ test('isIsolatedProfilePath：拒絕 Windows/macOS/Linux 日常瀏覽器 Profile
     isIsolatedProfilePath('/home/demo/.config/google-chrome', 'GeminiWorkerChrome'),
     false,
   );
+  // Desktop Gemini (Electron) directories must also be blocked
+  assert.equal(
+    isIsolatedProfilePath('C:\\Users\\Demo\\AppData\\Roaming\\gemini', 'GeminiWorkerChrome'),
+    false,
+  );
+  assert.equal(
+    isIsolatedProfilePath('C:\\Users\\Demo\\AppData\\Local\\Google\\Gemini', 'GeminiWorkerChrome'),
+    false,
+  );
+  assert.equal(
+    isIsolatedProfilePath('/Users/demo/Library/Application Support/Gemini', 'GeminiWorkerChrome'),
+    false,
+  );
+  assert.equal(
+    isIsolatedProfilePath('/home/demo/.config/gemini', 'GeminiWorkerChrome'),
+    false,
+  );
   assert.equal(
     isIsolatedProfilePath('C:\\Users\\Demo\\AppData\\Local\\GeminiWorkerChrome', 'GeminiWorkerChrome'),
     true,
@@ -108,42 +125,49 @@ test('loadPolicy：設定檔若試圖放寬 A-Lang worker_policy 上限必須拋
     fs.writeFileSync(badPath, JSON.stringify(weakened), 'utf8');
     assert.throws(() => loadPolicy(badPath), /E_POLICY_HOURLY_RATE_CAP/);
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
-test('verifySessionMarker：無標記檔或埠號不符時拒絕，符合時通過', () => {
+test('verifySessionMarker：固定埠模式與臨時埠模式（cdpPort=0）皆正確驗證', () => {
   const root = makeTempDir('gw-marker-');
   const profileDir = path.join(root, 'GeminiWorkerChrome');
   fs.mkdirSync(profileDir, { recursive: true });
   try {
-    const policy = loadPolicy();
-    const missing = verifySessionMarker(profileDir, policy);
+    const basePolicy = loadPolicy();
+    const fixedPolicy = { ...basePolicy, cdpPort: 9222 };
+    const autoPolicy = { ...basePolicy, cdpPort: 0 };
+
+    const missing = verifySessionMarker(profileDir, fixedPolicy);
     assert.equal(missing.ok, false);
 
-    const markerPath = path.join(profileDir, policy.sessionMarkerFile);
+    const markerPath = path.join(profileDir, fixedPolicy.sessionMarkerFile);
     fs.writeFileSync(
       markerPath,
       JSON.stringify({
-        port: policy.cdpPort,
+        port: 9222,
         profileDir,
         startedAt: new Date().toISOString(),
-        marker: policy.sessionMarkerTag,
+        marker: fixedPolicy.sessionMarkerTag,
       }),
       'utf8',
     );
-    const valid = verifySessionMarker(profileDir, policy);
-    assert.equal(valid.ok, true);
+    const validFixed = verifySessionMarker(profileDir, fixedPolicy);
+    assert.equal(validFixed.ok, true);
 
-    fs.writeFileSync(path.join(profileDir, 'DevToolsActivePort'), '9999\n/devtools/browser/abc\n', 'utf8');
-    const badPort = verifySessionMarker(profileDir, policy);
-    assert.equal(badPort.ok, false);
+    fs.writeFileSync(path.join(profileDir, 'DevToolsActivePort'), '9999\n/devtools/browser/abc12345\n', 'utf8');
+    const badFixedPort = verifySessionMarker(profileDir, fixedPolicy);
+    assert.equal(badFixedPort.ok, false);
+
+    // Ephemeral port mode (cdpPort = 0) allows dynamically bound DevToolsActivePort
+    const validAuto = verifySessionMarker(profileDir, autoPolicy);
+    assert.equal(validAuto.ok, true);
   } finally {
-    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
-test('HourlyRateLimiter：滾動 1 小時視窗持久化計數與過期淘汰', () => {
+test('HourlyRateLimiter：滾動 1 小時視窗持久化計數、過期淘汰與原子 tryRecordDispatch', () => {
   const stateDir = makeTempDir('gw-rate-');
   try {
     const limiter = new HourlyRateLimiter(stateDir, 3_600_000);
@@ -157,7 +181,13 @@ test('HourlyRateLimiter：滾動 1 小時視窗持久化計數與過期淘汰', 
     // 超過 1 小時後自動淘汰舊紀錄
     assert.equal(limiter.countRecent(t0 + 3_600_001), 1);
     assert.equal(limiter.countRecent(t0 + 3_620_000), 0);
+
+    // 原子 tryRecordDispatch 達到上限即拒絕
+    const t1 = t0 + 4_000_000;
+    assert.deepEqual(limiter.tryRecordDispatch(2, t1), { ok: true, count: 1 });
+    assert.deepEqual(limiter.tryRecordDispatch(2, t1 + 1), { ok: true, count: 2 });
+    assert.deepEqual(limiter.tryRecordDispatch(2, t1 + 2), { ok: false, count: 2 });
   } finally {
-    fs.rmSync(stateDir, { recursive: true, force: true });
+    fs.rmSync(stateDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

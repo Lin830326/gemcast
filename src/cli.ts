@@ -10,6 +10,7 @@ import {
   type GeminiSurface,
   type GeminiThinkingLevel,
 } from './gemini_adapter.ts';
+import { launchIsolatedChrome } from './launcher.ts';
 import { loadPolicy, resolveDefaultProfileDir } from './policy.ts';
 
 interface ParsedArgs {
@@ -60,7 +61,9 @@ function printHelp(): void {
     'gemini-cdp-chrome-mcp CLI (零依賴 Node.js 24 + A-Lang 2.2.1)',
     '',
     '用法：',
-    '  node src/cli.ts health [--compact]',
+    '  node src/cli.ts launch [--port N] [--profile-dir path] [--chrome-path path] [--compact]',
+    '  node src/cli.ts doctor [--compact]',
+    '  node src/cli.ts health [--auto-launch] [--compact]',
     '  node src/cli.ts probe [--compact]',
     '  node src/cli.ts policy-check [--compact]',
     '  node src/cli.ts ask (--prompt "..." | --prompt-file path) [--session-key key] [--surface chat|task] [--mode chat|deep_research|image|canvas] [--model default|auto|fast|thinking|pro] [--thinking-level default|low|medium|high] [--attach file ...] [--out dir] [--workspace dir] [--new-chat] [--auto-confirm-research] [--timeout-ms N] [--compact]',
@@ -99,10 +102,40 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (command === 'launch') {
+    const policy = loadPolicy();
+    const profileDir =
+      typeof flags['profile-dir'] === 'string'
+        ? path.resolve(flags['profile-dir'])
+        : resolveDefaultProfileDir(policy);
+    const port =
+      typeof flags.port === 'string' && Number.isInteger(Number(flags.port))
+        ? Number(flags.port)
+        : policy.cdpPort;
+    const chromePath =
+      typeof flags['chrome-path'] === 'string' ? flags['chrome-path'] : undefined;
+    const res = await launchIsolatedChrome({
+      policy,
+      profileDir,
+      port,
+      chromePath,
+    });
+    emitJson(res, compact);
+    process.exitCode = res.ok ? 0 : 1;
+    return;
+  }
+
   const worker = new GeminiWorker();
 
+  if (command === 'doctor') {
+    const res = await worker.doctor();
+    emitJson(res, compact);
+    process.exitCode = res.ok ? 0 : 1;
+    return;
+  }
+
   if (command === 'health') {
-    const res = await worker.checkHealth();
+    const res = await worker.checkHealth({ autoLaunch: flags['auto-launch'] === true });
     emitJson(res, compact);
     if (res.status === 'READY') process.exitCode = 0;
     else if (res.status === 'NEED_HUMAN_AUTH') process.exitCode = 2;

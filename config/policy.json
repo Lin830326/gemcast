@@ -1,6 +1,9 @@
 {
   "cdpHost": "127.0.0.1",
-  "cdpPort": 9222,
+  "cdpPort": 0,
+  "autoLaunch": true,
+  "maxTabs": 4,
+  "slotWaitMs": 180000,
   "isolatedProfileDirName": "GeminiWorkerChrome",
   "sessionMarkerFile": "worker-session.json",
   "sessionMarkerTag": "gemini-worker-isolated-v1",

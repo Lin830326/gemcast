@@ -1,0 +1,68 @@
+(module "worker_guard")
+
+(memory worker_policy
+  (epoch 1)
+  (parent_hash "genesis")
+  (evolution tighten)
+  (inputs
+    (prompt_max_chars (int 1 100000))
+    (max_attachments (int 0 20))
+    (max_attach_mb (int 1 200))
+    (max_hourly_dispatches (int 1 1000))
+    (max_output_bytes (int 1024 50000000)))
+  (invariant (<= prompt_max_chars 32000) "E_POLICY_PROMPT_CAP"
+    (note "2026-12-15 拍板：單次派工 Prompt 上限 32,000 字元"))
+  (invariant (<= max_attachments 5) "E_POLICY_ATTACH_COUNT_CAP"
+    (note "單次附件數上限 5 個"))
+  (invariant (<= max_attach_mb 10) "E_POLICY_ATTACH_SIZE_CAP"
+    (note "單一附件大小上限 10 MB"))
+  (invariant (<= max_hourly_dispatches 30) "E_POLICY_HOURLY_RATE_CAP"
+    (note "每小時派工上限 30 次，降低網頁版風控與誤觸速率限制"))
+  (invariant (<= max_output_bytes 10485760) "E_POLICY_OUTPUT_CAP"
+    (note "單次回寫工作區產物上限 10 MiB")))
+
+(rule dispatch_guard
+  (inputs
+    (is_loopback bool)
+    (is_isolated_profile bool)
+    (is_endpoint_verified bool)
+    (is_allowed_origin bool)
+    (is_confidential_path bool)
+    (prompt_len (int 0 100000))
+    (attach_count (int 0 20))
+    (max_attach_mb (int 0 200))
+    (hourly_count (int 0 1000)))
+  (require is_loopback "E_NON_LOOPBACK_CDP" (note "CDP 僅允許 127.0.0.1 本機連線"))
+  (require is_isolated_profile "E_SHARED_CHROME_PROFILE" (note "禁止連線日常 Chrome Profile"))
+  (require is_endpoint_verified "E_CDP_IDENTITY_MISMATCH" (note "CDP 端點 browser GUID 必須與隔離 Profile 綁定且不得為 Electron／外來除錯端點"))
+  (require is_allowed_origin "E_DISALLOWED_ORIGIN" (note "僅允許 gemini.google.com 白名單網域"))
+  (require (not is_confidential_path) "E_CONFIDENTIAL_WORKSPACE" (note "禁止從機密工作區或黑名單路徑外送資料"))
+  (require (and (>= prompt_len 1) (<= prompt_len 32000)) "E_PROMPT_LEN_OUT_OF_RANGE")
+  (require (<= attach_count 5) "E_TOO_MANY_ATTACHMENTS")
+  (require (<= max_attach_mb 10) "E_ATTACHMENT_TOO_LARGE")
+  (require (< hourly_count 30) "E_HOURLY_RATE_LIMIT"))
+
+(rule output_guard
+  (inputs
+    (is_sanitized bool)
+    (is_out_dir_safe bool)
+    (out_bytes (int 0 50000000)))
+  (require is_sanitized "E_UNSANITIZED_OUTPUT")
+  (require is_out_dir_safe "E_UNSAFE_OUT_DIR")
+  (require (<= out_bytes 10485760) "E_OUTPUT_TOO_LARGE"))
+
+(flow worker_lifecycle
+  (states idle prechecked awaiting_human_auth dispatching sanitized completed)
+  (start idle)
+  (ends completed awaiting_human_auth)
+  (gates (human_auth human))
+  (effects cdp_dispatch write_artifact)
+  (require_rule cdp_dispatch dispatch_guard)
+  (require_rule write_artifact output_guard)
+  (edge idle prechecked (action "precheck") (requires_rule dispatch_guard))
+  (edge prechecked awaiting_human_auth (action "pause_for_human_auth"))
+  (edge awaiting_human_auth prechecked (action "resume_after_human_auth") (passes human_auth) (max_loops 2))
+  (edge prechecked dispatching (action "dispatch") (requires_rule dispatch_guard) (effects cdp_dispatch))
+  (edge dispatching awaiting_human_auth (action "pause_on_challenge"))
+  (edge dispatching sanitized (action "sanitize"))
+  (edge sanitized completed (action "write_output") (requires_rule output_guard) (effects write_artifact)))

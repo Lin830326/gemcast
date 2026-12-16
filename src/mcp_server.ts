@@ -8,22 +8,29 @@ import {
   type GeminiExportRequest,
   type GeminiMode,
   type GeminiModelTier,
+  type GeminiProgressInfo,
   type GeminiSurface,
   type GeminiThinkingLevel,
 } from './gemini_adapter.ts';
 
 export const MCP_SERVER_NAME = 'gemini-cdp-chrome-mcp';
-export const MCP_SERVER_VERSION = '0.1.0';
+export const MCP_SERVER_VERSION = '0.2.0';
 export const MCP_PROTOCOL_VERSION = '2024-11-05';
+export const SUPPORTED_MCP_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'] as const;
 
 export const MCP_TOOLS = [
   {
     name: 'gemini_health',
     description:
-      '檢查專屬隔離 Chrome Profile 與 gemini.google.com 分頁是否就緒、是否需要人工登入，以及本機最近 60 分鐘的剩餘派工次數。此數字不代表 Google 帳戶額度。',
+      '檢查專屬隔離 Chrome Profile、CDP 端點 GUID 身分驗證、與桌面版 Gemini 隔離狀態、gemini.google.com 分頁是否就緒，以及本機最近 60 分鐘的剩餘派工次數。此數字不代表 Google 帳戶額度。',
     inputSchema: {
       type: 'object',
-      properties: {},
+      properties: {
+        autoLaunch: {
+          type: 'boolean',
+          description: '選填：隔離 Chrome 離線時是否自動啟動（預設 false）',
+        },
+      },
     },
   },
   {
@@ -180,9 +187,15 @@ export interface JsonRpcResponse {
   error?: { code: number; message: string };
 }
 
+export interface McpCallContext {
+  signal?: AbortSignal;
+  onProgress?: (info: GeminiProgressInfo) => void;
+}
+
 export async function handleMcpMessage(
   msg: JsonRpcRequest,
   worker: GeminiWorker,
+  ctx: McpCallContext = {},
 ): Promise<JsonRpcResponse | null> {
   const method = typeof msg.method === 'string' ? msg.method : '';
   const reqId = msg.id ?? null;
@@ -192,11 +205,20 @@ export async function handleMcpMessage(
   }
 
   if (method === 'initialize') {
+    const requestedVersion =
+      msg.params && typeof msg.params.protocolVersion === 'string'
+        ? msg.params.protocolVersion
+        : '';
+    const negotiated = (SUPPORTED_MCP_PROTOCOL_VERSIONS as readonly string[]).includes(
+      requestedVersion,
+    )
+      ? requestedVersion
+      : MCP_PROTOCOL_VERSION;
     return {
       jsonrpc: '2.0',
       id: reqId,
       result: {
-        protocolVersion: MCP_PROTOCOL_VERSION,
+        protocolVersion: negotiated,
         capabilities: { tools: {} },
         serverInfo: {
           name: MCP_SERVER_NAME,
@@ -232,7 +254,7 @@ export async function handleMcpMessage(
       let isError = false;
 
       if (toolName === 'gemini_health') {
-        payload = await worker.checkHealth();
+        payload = await worker.checkHealth({ autoLaunch: args.autoLaunch === true });
       } else if (toolName === 'gemini_probe') {
         payload = await worker.probeSelectors();
       } else if (toolName === 'gemini_ask') {
@@ -283,6 +305,8 @@ export async function handleMcpMessage(
               ? args.autoConfirmResearchPlan
               : undefined,
           timeoutMs: typeof args.timeoutMs === 'number' ? args.timeoutMs : undefined,
+          signal: ctx.signal,
+          onProgress: ctx.onProgress,
         };
         const res = await worker.ask(askReq);
         payload = res;
@@ -329,7 +353,10 @@ export async function handleMcpMessage(
           });
         }
         const maxConcurrency = typeof args.maxConcurrency === 'number' ? args.maxConcurrency : 3;
-        const res = await worker.askBatch(parsedTasks, maxConcurrency);
+        const res = await worker.askBatch(parsedTasks, maxConcurrency, {
+          signal: ctx.signal,
+          onProgress: ctx.onProgress,
+        });
         payload = res;
         isError = res.status === 'FAILED';
       } else if (toolName === 'gemini_export_current') {
@@ -389,47 +416,158 @@ export async function handleMcpMessage(
   };
 }
 
-export async function serveStdio(worker: GeminiWorker): Promise<void> {
+export async function serveStdio(
+  worker: GeminiWorker,
+  opts: {
+    input?: NodeJS.ReadableStream;
+    output?: NodeJS.WritableStream;
+    heartbeatMs?: number;
+  } = {},
+): Promise<void> {
+  const input = opts.input ?? process.stdin;
+  const output = opts.output ?? process.stdout;
+  const heartbeatMs = opts.heartbeatMs ?? 3_000;
+
+  const writeJsonLine = (obj: unknown): void => {
+    output.write(JSON.stringify(obj) + '\n');
+  };
+
+  const inFlight = new Map<string, { controller: AbortController; promise: Promise<void> }>();
+
+  const abortAll = (): void => {
+    for (const entry of inFlight.values()) {
+      entry.controller.abort();
+    }
+  };
+  const onSignal = (): void => {
+    abortAll();
+  };
+  process.once('SIGINT', onSignal);
+  process.once('SIGTERM', onSignal);
+
   const rl = readline.createInterface({
-    input: process.stdin,
+    input,
     crlfDelay: Infinity,
   });
 
-  for await (const line of rl) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
+  try {
+    for await (const line of rl) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
 
-    let msg: JsonRpcRequest;
-    try {
-      msg = JSON.parse(trimmed) as JsonRpcRequest;
-    } catch (err) {
-      process.stdout.write(
-        JSON.stringify({
+      let msg: JsonRpcRequest;
+      try {
+        msg = JSON.parse(trimmed) as JsonRpcRequest;
+      } catch (err) {
+        writeJsonLine({
           jsonrpc: '2.0',
           id: null,
           error: { code: -32700, message: `Parse error: ${String(err)}` },
-        }) + '\n',
-      );
-      continue;
+        });
+        continue;
+      }
+
+      const method = typeof msg.method === 'string' ? msg.method : '';
+
+      // Handle client cancellation immediately without waiting for any in-flight tool call
+      if (method === 'notifications/cancelled') {
+        const cancelId = msg.params?.requestId;
+        if (cancelId !== undefined && cancelId !== null) {
+          const entry = inFlight.get(String(cancelId));
+          if (entry) {
+            entry.controller.abort();
+            inFlight.delete(String(cancelId));
+          }
+        }
+        continue;
+      }
+
+      // Fast control-plane methods execute immediately and never wait behind long tool calls
+      if (method !== 'tools/call') {
+        try {
+          const resp = await handleMcpMessage(msg, worker);
+          if (resp !== null) {
+            writeJsonLine(resp);
+          }
+        } catch (err) {
+          process.stderr.write(`[gemini-cdp-chrome-mcp] unhandled error: ${String(err)}\n`);
+          if (msg.id !== undefined) {
+            writeJsonLine({
+              jsonrpc: '2.0',
+              id: msg.id ?? null,
+              error: { code: -32603, message: `Internal error: ${String(err)}` },
+            });
+          }
+        }
+        continue;
+      }
+
+      // tools/call: dispatch concurrently with AbortController & optional progress heartbeats
+      const controller = new AbortController();
+      const key = msg.id !== undefined && msg.id !== null ? String(msg.id) : null;
+      const meta =
+        msg.params && typeof msg.params._meta === 'object' && msg.params._meta !== null
+          ? (msg.params._meta as Record<string, unknown>)
+          : undefined;
+      const progressToken = meta?.progressToken;
+      let progressSeq = 0;
+
+      const emitProgress = (info: GeminiProgressInfo): void => {
+        if (progressToken === undefined || controller.signal.aborted) return;
+        progressSeq = Math.max(progressSeq + 1, info.progress);
+        writeJsonLine({
+          jsonrpc: '2.0',
+          method: 'notifications/progress',
+          params: {
+            progressToken,
+            progress: progressSeq,
+            ...(typeof info.total === 'number' ? { total: info.total } : {}),
+            message: info.message,
+          },
+        });
+      };
+
+      const heartbeatTimer =
+        progressToken !== undefined
+          ? setInterval(() => {
+              emitProgress({ progress: progressSeq + 1, message: 'gemini-cdp-chrome-mcp 執行中...' });
+            }, heartbeatMs)
+          : null;
+      heartbeatTimer?.unref?.();
+
+      const taskPromise = (async () => {
+        try {
+          const resp = await handleMcpMessage(msg, worker, {
+            signal: controller.signal,
+            onProgress: progressToken !== undefined ? emitProgress : undefined,
+          });
+          if (resp !== null && !controller.signal.aborted) {
+            writeJsonLine(resp);
+          }
+        } catch (err) {
+          process.stderr.write(`[gemini-cdp-chrome-mcp] unhandled error: ${String(err)}\n`);
+          if (msg.id !== undefined && !controller.signal.aborted) {
+            writeJsonLine({
+              jsonrpc: '2.0',
+              id: msg.id ?? null,
+              error: { code: -32603, message: `Internal error: ${String(err)}` },
+            });
+          }
+        } finally {
+          if (heartbeatTimer) clearInterval(heartbeatTimer);
+          if (key !== null) inFlight.delete(key);
+        }
+      })();
+
+      if (key !== null) {
+        inFlight.set(key, { controller, promise: taskPromise });
+      }
     }
 
-    try {
-      const resp = await handleMcpMessage(msg, worker);
-      if (resp !== null) {
-        process.stdout.write(JSON.stringify(resp) + '\n');
-      }
-    } catch (err) {
-      process.stderr.write(`[gemini-cdp-chrome-mcp] unhandled error: ${String(err)}\n`);
-      if (msg.id !== undefined) {
-        process.stdout.write(
-          JSON.stringify({
-            jsonrpc: '2.0',
-            id: msg.id ?? null,
-            error: { code: -32603, message: `Internal error: ${String(err)}` },
-          }) + '\n',
-        );
-      }
-    }
+    await Promise.allSettled(Array.from(inFlight.values(), (entry) => entry.promise));
+  } finally {
+    process.removeListener('SIGINT', onSignal);
+    process.removeListener('SIGTERM', onSignal);
   }
 }
 

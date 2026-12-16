@@ -38,8 +38,8 @@
 > **Browser control runs locally. Prompts and attachments go to Google.** Node.js connects to a dedicated Chrome profile over loopback. Tab control and polling require no model inference, but your agent and Gemini may still count usage. Read the [responsible use guidelines](#responsible-use) before sending data.
 
 - **Zero external npm dependencies.** Built entirely on **Node >= 24** native TypeScript type-stripping, `globalThis.fetch`, `globalThis.WebSocket`, and `node:test`, with zero `dependencies` or `devDependencies` ([package.json](package.json)).
-- **Dedicated Chrome profile and path checks.** Refuses default Windows/macOS/Linux Chrome, Chromium, Edge, and Brave profiles (`E_SHARED_CHROME_PROFILE`), limits CDP to loopback (default `127.0.0.1`) (`E_NON_LOOPBACK_CDP`), restricts navigation to `https://gemini.google.com` (`E_DISALLOWED_ORIGIN`), and blocks credential/secret paths & symlink escapes (`.env`, `.pem`, `.key`, `.ssh`, `.aws`, etc.).
-- **Deterministic dispatch and artifact collection.** Handles model tier switching (`auto` / `fast` / `thinking` / `pro` with upsell protection), surface switching (`chat` / `task`), file uploads (`attachPaths`), same-session continuity, multi-tab parallel batching (`gemini_ask_batch`, up to 3 concurrent tabs), clean GFM Markdown serialization, off-screen `<canvas>` extraction for revoked `blob:` images, and automatic `.pptx`/`.pdf` export downloads.
+- **Dedicated Chrome profile, endpoint GUID binding & Desktop Gemini coexistence.** Refuses default Windows/macOS/Linux Chrome, Chromium, Edge, Brave, and **Desktop Gemini** (`%APPDATA%\gemini`, `%LOCALAPPDATA%\Google\Gemini`) profiles (`E_SHARED_CHROME_PROFILE`); uses an OS-assigned ephemeral loopback CDP port (`cdpPort: 0`) bound to `<profile>/DevToolsActivePort` browser GUID (`E_CDP_IDENTITY_MISMATCH`), rejects Electron/Desktop Gemini user agents (`E_FOREIGN_CDP_ENDPOINT`), restricts navigation to `https://gemini.google.com` (`E_DISALLOWED_ORIGIN`), and blocks credential/secret paths & symlink escapes. Launches with anti-occlusion flags and uses `Emulation.setFocusEmulationEnabled` without ever calling `Page.bringToFront`, so Desktop Gemini's blur-autohide overlay and your foreground window are never disturbed.
+- **Deterministic dispatch, cross-process coordination & artifact collection.** Cross-process `FileLease` tab locks with fencing tokens + persistent `SessionStore` + atomic `HourlyRateLimiter` let multiple MCP clients safely share one isolated Chrome; in-page `MutationObserver` long-polling + WS auto-reconnect (never re-submitting prompts) + concurrent, cancellable MCP stdio with `notifications/progress` heartbeats. Handles model tier switching (`auto` / `fast` / `thinking` / `pro` with upsell protection), surface switching (`chat` / `task`), file uploads (`attachPaths`), multi-tab parallel batching (`gemini_ask_batch`, up to 3 concurrent tabs), clean GFM Markdown serialization, off-screen `<canvas>` extraction for revoked `blob:` images, and automatic `.pptx`/`.pdf` export downloads.
 - **Anti-indirect prompt injection & human-in-the-loop auth.** Strips `<script>`, `<iframe>`, control chars, and zero-width/bidi chars; saves outputs with `trust_level: "untrusted_external_reference"` YAML frontmatter and `[UNTRUSTED_GEMINI_WEB_OUTPUT]` preview envelopes; pauses cleanly on Google login or CAPTCHA (`NEED_HUMAN_AUTH`) without ever attempting to bypass verification.
 
 > [!NOTE]
@@ -68,17 +68,17 @@ For high-volume batches, commercial integrations or unattended jobs, evaluate th
 Needs **Node >= 24** and **Google Chrome** (no `npm install` required; `alang` on `PATH` is optional unless modifying `specs/worker_guard.alang`).
 
 ```bash
-# 1. Clone and run all 49 tests (Z3-generated guards, mock CDP/WS, worker, MCP stdio & architecture purity)
+# 1. Clone and run all 67 tests (Z3-generated guards, coordination/chaos, endpoint identity, mock CDP/WS, worker, MCP stdio & architecture purity)
 git clone https://github.com/Lin830326/gemini-cdp-chrome-mcp.git
 cd gemini-cdp-chrome-mcp
 npm test
 node src/cli.ts policy-check
 
-# 2. Launch the isolated Chrome profile (Windows PowerShell or macOS/Linux Bash)
-.\scripts\start-worker-chrome.ps1          # Windows
-# bash ./scripts/start-worker-chrome.sh    # macOS / Linux
+# 2. Launch the isolated Chrome profile (ephemeral port + DevToolsActivePort GUID + anti-occlusion flags)
+node src/cli.ts launch                      # Cross-platform (or .\scripts\start-worker-chrome.ps1 / bash ./scripts/start-worker-chrome.sh)
 
-# 3. Sign in manually in the dedicated window. Continue only if health reports READY.
+# 3. Sign in manually in the dedicated window. Continue only if doctor/health reports READY.
+node src/cli.ts doctor
 node src/cli.ts health
 node src/cli.ts probe
 node src/cli.ts ask --prompt "Summarize Node.js 24 native TypeScript gotchas" --out ./out
@@ -209,8 +209,8 @@ args = ["/path/to/gemini-cdp-chrome-mcp/src/mcp_server.ts"]
 | `npm run spec:check` | Verify [`specs/worker_guard.alang`](specs/worker_guard.alang) with `alang check --z3 --strict` |
 | `npm run spec:build` | Compile [`specs/worker_guard.alang`](specs/worker_guard.alang) to [`generated/worker_guard.ts`](generated/worker_guard.ts) + [`generated/worker_guard.test.ts`](generated/worker_guard.test.ts) |
 | `npm run spec:cas:status` | Inspect committed `worker_policy` epoch & Merkle integrity in `.alang-cas` |
-| `npm test` | Run all 7 `node:test` suites (49 tests: Z3 guards, policy, sanitizer, mock CDP/WS, worker, batch, MCP stdio & architecture/hygiene checks) |
-| `npm run cli` | Run `src/cli.ts` (`health`, `probe`, `policy-check`, `ask`, `batch`, `export`) |
+| `npm test` | Run all 9 `node:test` suites (67 tests: Z3 guards, policy, sanitizer, coordination/chaos, endpoint/launcher, mock CDP/WS, worker, concurrent MCP stdio & architecture/hygiene checks) |
+| `npm run cli` | Run `src/cli.ts` (`launch`, `doctor`, `health`, `probe`, `policy-check`, `ask`, `batch`, `export`) |
 | `npm run mcp` | Start the zero-dependency JSON-RPC 2.0 Stdio MCP server |
 
 - Security Policy & Threat Model: [`SECURITY.md`](SECURITY.md)

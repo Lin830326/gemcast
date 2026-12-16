@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
+import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
-import { GeminiWorker } from '../src/gemini_adapter.ts';
-import { MCP_TOOLS, handleMcpMessage } from '../src/mcp_server.ts';
+import { GeminiWorker, type GeminiAskRequest, type GeminiAskResult } from '../src/gemini_adapter.ts';
+import { MCP_TOOLS, handleMcpMessage, serveStdio } from '../src/mcp_server.ts';
 import { PROJECT_ROOT } from '../src/policy.ts';
 
 test('MCP in-process：initialize、tools/list（5 工具）與機密路徑 tools/call 攔截', async () => {
@@ -103,4 +104,99 @@ test('MCP Stdio 子程序：純淨 JSON-RPC 2.0 輸出且零 stdout 雜訊', asy
   assert.equal(r2.id, 11);
   assert.equal(r2.result?.tools?.length, 5);
   assert.equal(r3.error?.code, -32700);
+});
+
+test('MCP Stdio 併發、進度心跳與 notifications/cancelled：長任務不阻塞 ping 且可即時取消', async () => {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const received: Array<Record<string, unknown>> = [];
+  let buf = '';
+  output.setEncoding('utf8');
+  output.on('data', (chunk: string) => {
+    buf += chunk;
+    const parts = buf.split('\n');
+    buf = parts.pop() ?? '';
+    for (const p of parts) {
+      if (p.trim()) received.push(JSON.parse(p) as Record<string, unknown>);
+    }
+  });
+
+  let abortedObserved = false;
+  const fakeWorker = {
+    async ask(req: GeminiAskRequest): Promise<GeminiAskResult> {
+      req.onProgress?.({ progress: 1, message: 'starting' });
+      await new Promise<void>((resolve) => {
+        const t = setTimeout(resolve, 5000);
+        req.signal?.addEventListener(
+          'abort',
+          () => {
+            abortedObserved = true;
+            clearTimeout(t);
+            resolve();
+          },
+          { once: true },
+        );
+      });
+      return { status: 'ERROR', lifecycle: 'idle', error: 'E_ABORTED' };
+    },
+  } as unknown as GeminiWorker;
+
+  const servePromise = serveStdio(fakeWorker, { input, output, heartbeatMs: 40 });
+
+  // 1. Start a slow gemini_ask with progressToken
+  input.write(
+    JSON.stringify({
+      jsonrpc: '2.0',
+      id: 100,
+      method: 'tools/call',
+      params: {
+        name: 'gemini_ask',
+        arguments: { prompt: 'slow task' },
+        _meta: { progressToken: 'tok-1' },
+      },
+    }) + '\n',
+  );
+
+  // 2. Immediately send ping — must be answered rapidly while id=100 is still running
+  const pingStart = Date.now();
+  input.write(JSON.stringify({ jsonrpc: '2.0', id: 101, method: 'ping' }) + '\n');
+
+  await new Promise<void>((resolve, reject) => {
+    const deadline = Date.now() + 1000;
+    const check = setInterval(() => {
+      if (received.some((m) => m.id === 101)) {
+        clearInterval(check);
+        resolve();
+      } else if (Date.now() > deadline) {
+        clearInterval(check);
+        reject(new Error('ping blocked behind slow gemini_ask'));
+      }
+    }, 10);
+  });
+  assert.ok(Date.now() - pingStart < 500, 'ping 必須於 500ms 內回應');
+
+  // 3. Wait briefly for progress notification, then cancel id=100
+  await new Promise((r) => setTimeout(r, 80));
+  input.write(
+    JSON.stringify({
+      jsonrpc: '2.0',
+      method: 'notifications/cancelled',
+      params: { requestId: 100 },
+    }) + '\n',
+  );
+  input.end();
+
+  await servePromise;
+
+  assert.equal(abortedObserved, true, 'notifications/cancelled 必須中止對應 AbortSignal');
+  assert.equal(
+    received.some((m) => m.method === 'notifications/progress'),
+    true,
+    '必須送出 notifications/progress',
+  );
+  assert.equal(
+    received.some((m) => m.id === 100),
+    false,
+    '已取消的請求不得再回傳 JSON-RPC result',
+  );
 });

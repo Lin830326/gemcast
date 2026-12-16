@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  check_dispatch_guard,
+  check_worker_policy,
   create_worker_lifecycle,
   step_worker_lifecycle,
   type DispatchGuardInput,
@@ -13,6 +15,28 @@ import {
   type CdpTarget,
 } from './cdp.ts';
 import {
+  FileLease,
+  SessionStore,
+  isLeaseActive,
+  safeLockName,
+  sleep,
+} from './coordination.ts';
+import {
+  resolveEndpoint,
+  type EndpointFailure,
+  type EndpointResolution,
+  type ResolvedEndpoint,
+} from './endpoint.ts';
+import {
+  coordinationDirFor,
+  inspectDesktopGemini,
+  launchIsolatedChrome,
+  resolveChromePath,
+  type DesktopGeminiInfo,
+  type LaunchOptions,
+  type LaunchResult,
+} from './launcher.ts';
+import {
   HourlyRateLimiter,
   PROJECT_ROOT,
   inspectAttachments,
@@ -20,6 +44,7 @@ import {
   isAllowedOrigin,
   isAuthChallengeUrl,
   isConfidentialPath,
+  isIsolatedProfilePath,
   isLoopbackHost,
   loadPolicy,
   resolveDefaultProfileDir,
@@ -65,12 +90,49 @@ export interface SelectorsConfig {
 
 export interface GeminiHealthResult {
   ok: boolean;
-  status: 'READY' | 'CHROME_OFFLINE' | 'NOT_ISOLATED' | 'NO_GEMINI_TAB' | 'NEED_HUMAN_AUTH';
+  status: 'READY' | 'CHROME_OFFLINE' | 'NOT_ISOLATED' | 'IDENTITY_MISMATCH' | 'NO_GEMINI_TAB' | 'NEED_HUMAN_AUTH';
   url?: string;
   browserVersion?: string;
   profileDir: string;
+  cdpPort?: number;
+  endpointVerified?: boolean;
+  endpointSource?: 'DevToolsActivePort' | 'marker' | 'injected';
+  openGeminiTabs?: number;
+  activeLeases?: number;
+  desktopGemini?: {
+    installed: boolean;
+    running: boolean | null;
+    isolatedFromWorker: boolean;
+  };
   hourlyRemaining: number;
   details: string;
+}
+
+export interface GeminiDoctorResult {
+  ok: boolean;
+  policyOk: boolean;
+  profileIsolated: boolean;
+  profileDir: string;
+  chromePath: string | null;
+  endpoint: EndpointResolution | { ok: true; source: 'injected'; port: number };
+  desktopGemini: DesktopGeminiInfo;
+  coordination: {
+    dir: string;
+    activeLeases: number;
+    sessionBindings: number;
+  };
+  rateLimit: {
+    usedLastHour: number;
+    remaining: number;
+    maxHourly: number;
+  };
+  health: GeminiHealthResult;
+}
+
+export interface GeminiProgressInfo {
+  progress: number;
+  total?: number;
+  message: string;
 }
 
 export interface GeminiProbeResult {
@@ -94,6 +156,8 @@ export interface GeminiAskRequest {
   newChat?: boolean;
   autoConfirmResearchPlan?: boolean;
   timeoutMs?: number;
+  signal?: AbortSignal;
+  onProgress?: (info: GeminiProgressInfo) => void;
 }
 
 export interface GeminiAskResult {
@@ -150,7 +214,13 @@ export interface GeminiWorkerOptions {
   cdpClient?: CdpClientLike;
   rateLimiter?: HourlyRateLimiter;
   profileDir?: string;
+  coordinationDir?: string;
   pollIntervalMs?: number;
+  longPollMaxWaitMs?: number;
+  quietPeriodMs?: number;
+  endpointResolver?: (profileDir: string, policy: WorkerPolicyConfig) => Promise<EndpointResolution>;
+  launcher?: (opts: LaunchOptions) => Promise<LaunchResult>;
+  desktopInspector?: (profileDir: string) => DesktopGeminiInfo;
 }
 
 interface PageAuthCheck {
@@ -168,6 +238,8 @@ interface PagePollState {
   hasResearchConfirm: boolean;
   latestTextLen: number;
   latestImageCount: number;
+  imagesPending?: number;
+  settled?: boolean;
 }
 
 interface ExtractedImage {
@@ -302,10 +374,6 @@ export function loadSelectors(selectorsPath?: string): SelectorsConfig {
   return JSON.parse(fs.readFileSync(resolved, 'utf8')) as SelectorsConfig;
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 function mimeToExt(mime: string): string {
   const lower = mime.toLowerCase();
   if (lower.includes('jpeg') || lower.includes('jpg')) return 'jpg';
@@ -314,86 +382,430 @@ function mimeToExt(mime: string): string {
   return 'png';
 }
 
+interface ResolvedClientResult {
+  ok: true;
+  client: CdpClientLike;
+  port: number;
+  browserVersion?: string;
+  source: 'DevToolsActivePort' | 'marker' | 'injected';
+  endpoint?: ResolvedEndpoint;
+  autoLaunched?: boolean;
+}
+
+interface FailedClientResult {
+  ok: false;
+  failure: EndpointFailure;
+}
+
+type EnsureEndpointResult = ResolvedClientResult | FailedClientResult;
+
+interface AcquiredSlot {
+  target: CdpTarget;
+  lease: FileLease;
+  openedNewTab: boolean;
+  reusedSession: boolean;
+  forceNewChat: boolean;
+}
+
+type AcquireSlotResult =
+  | { ok: true; slot: AcquiredSlot }
+  | { ok: false; kind: 'NEED_HUMAN_AUTH'; authTab: CdpTarget }
+  | { ok: false; kind: 'ABORTED' }
+  | { ok: false; kind: 'ERROR'; error: string };
+
 export class GeminiWorker {
   private readonly policy: WorkerPolicyConfig;
   private readonly selectors: SelectorsConfig;
-  private readonly cdpClient: CdpClientLike;
+  private readonly injectedCdpClient?: CdpClientLike;
+  private cachedCdpClient?: { port: number; client: CdpClient };
   private readonly rateLimiter: HourlyRateLimiter;
   private readonly profileDir: string;
+  private readonly coordDir: string;
+  private readonly sessionStore: SessionStore;
   private readonly pollIntervalMs: number;
+  private readonly longPollMaxWaitMs: number;
+  private readonly quietPeriodMs: number;
+  private readonly endpointResolver: (profileDir: string, policy: WorkerPolicyConfig) => Promise<EndpointResolution>;
+  private readonly launcher: (opts: LaunchOptions) => Promise<LaunchResult>;
+  private readonly desktopInspector: (profileDir: string) => DesktopGeminiInfo;
   private readonly busyTargetIds = new Set<string>();
-  private readonly sessionSlots = new Map<string, string>();
-  private submitChain: Promise<void> = Promise.resolve();
-
-  private async withSubmitLock<T>(fn: () => Promise<T>): Promise<T> {
-    let release: () => void = () => {};
-    const next = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const prev = this.submitChain;
-    this.submitChain = prev.then(() => next);
-    await prev;
-    try {
-      return await fn();
-    } finally {
-      release();
-    }
-  }
 
   constructor(options: GeminiWorkerOptions = {}) {
     this.policy = options.policy ?? loadPolicy();
     this.selectors = options.selectors ?? loadSelectors();
-    this.cdpClient =
-      options.cdpClient ??
-      new CdpClient(this.policy.cdpHost, this.policy.cdpPort, this.policy.timeoutsMs.cdp);
+    this.injectedCdpClient = options.cdpClient;
     this.rateLimiter =
       options.rateLimiter ??
       new HourlyRateLimiter(resolveProjectRelativePath(this.policy.stateDir));
     this.profileDir = options.profileDir ?? resolveDefaultProfileDir(this.policy);
+    this.coordDir = options.coordinationDir ?? coordinationDirFor(this.profileDir);
+    this.sessionStore = new SessionStore(this.coordDir);
     this.pollIntervalMs = options.pollIntervalMs ?? 1500;
+    this.longPollMaxWaitMs = options.longPollMaxWaitMs ?? 8000;
+    this.quietPeriodMs = options.quietPeriodMs ?? 1200;
+    this.endpointResolver = options.endpointResolver ?? resolveEndpoint;
+    this.launcher = options.launcher ?? launchIsolatedChrome;
+    this.desktopInspector = options.desktopInspector ?? inspectDesktopGemini;
   }
 
   getPolicy(): WorkerPolicyConfig {
     return this.policy;
   }
 
-  private findGeminiTarget(targets: CdpTarget[], sessionKey?: string): CdpTarget | undefined {
-    const geminiTabs = targets.filter(
+  private lockPathFor(name: string): string {
+    return path.join(this.coordDir, 'locks', `${safeLockName(name)}.lock`);
+  }
+
+  private tabLockPath(targetId: string): string {
+    return this.lockPathFor(`tab-${targetId}`);
+  }
+
+  private countActiveLeases(): number {
+    const dir = path.join(this.coordDir, 'locks');
+    if (!fs.existsSync(dir)) return 0;
+    let count = 0;
+    for (const entry of fs.readdirSync(dir)) {
+      if (!entry.startsWith('tab-') || !entry.endsWith('.lock')) continue;
+      if (isLeaseActive(path.join(dir, entry))) count += 1;
+    }
+    return count;
+  }
+
+  private getClientForPort(port: number): CdpClient {
+    if (this.cachedCdpClient && this.cachedCdpClient.port === port) {
+      return this.cachedCdpClient.client;
+    }
+    const client = new CdpClient(this.policy.cdpHost, port, this.policy.timeoutsMs.cdp);
+    this.cachedCdpClient = { port, client };
+    return client;
+  }
+
+  private async ensureEndpoint(allowAutoLaunch: boolean): Promise<EnsureEndpointResult> {
+    if (this.injectedCdpClient) {
+      return {
+        ok: true,
+        client: this.injectedCdpClient,
+        port: this.policy.cdpPort || 9222,
+        source: 'injected',
+      };
+    }
+
+    const resolved = await this.endpointResolver(this.profileDir, this.policy);
+    if (resolved.ok) {
+      return {
+        ok: true,
+        client: this.getClientForPort(resolved.port),
+        port: resolved.port,
+        browserVersion: resolved.browserVersion,
+        source: resolved.source,
+        endpoint: resolved,
+      };
+    }
+
+    if (resolved.status === 'OFFLINE' && allowAutoLaunch && this.policy.autoLaunch !== false) {
+      const launched = await this.launcher({
+        policy: this.policy,
+        profileDir: this.profileDir,
+      });
+      if (launched.ok && launched.endpoint) {
+        return {
+          ok: true,
+          client: this.getClientForPort(launched.endpoint.port),
+          port: launched.endpoint.port,
+          browserVersion: launched.endpoint.browserVersion,
+          source: launched.endpoint.source,
+          endpoint: launched.endpoint,
+          autoLaunched: true,
+        };
+      }
+      return {
+        ok: false,
+        failure: {
+          ok: false,
+          status: launched.status === 'BLOCKED' ? 'IDENTITY_MISMATCH' : 'OFFLINE',
+          code: launched.code ?? 'CHROME_OFFLINE',
+          details: launched.details,
+        },
+      };
+    }
+
+    return { ok: false, failure: resolved };
+  }
+
+  private async withSubmitLock<T>(fn: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    const lease = await FileLease.acquire(this.lockPathFor('submit'), {
+      ttlMs: 30_000,
+      waitMs: 60_000,
+      pollMs: 100,
+      owner: `submit:${process.pid}`,
+      signal,
+    });
+    if (!lease) {
+      throw new Error(
+        signal?.aborted
+          ? 'E_ABORTED: submit cancelled while waiting for submit lock'
+          : 'E_SUBMIT_LOCK_TIMEOUT: 等待送出鎖逾時',
+      );
+    }
+    try {
+      return await fn();
+    } finally {
+      lease.release();
+    }
+  }
+
+  /**
+   * Emulate focus and active lifecycle inside the target WITHOUT calling Page.bringToFront,
+   * so the OS foreground window and Desktop Gemini's blur-autohide overlay are never disturbed.
+   */
+  private async prepareSession(session: CdpSessionLike): Promise<void> {
+    try {
+      await session.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    } catch {
+      // ignore in mock or restricted environments
+    }
+    try {
+      await session.send('Page.setWebLifecycleState', { state: 'active' });
+    } catch {
+      // ignore in mock or restricted environments
+    }
+  }
+
+  private filterGeminiTabs(targets: CdpTarget[]): CdpTarget[] {
+    return targets.filter(
       (t) =>
         t.type === 'page' &&
         isAllowedOrigin(t.url, this.policy.allowedOrigins) &&
         Boolean(t.webSocketDebuggerUrl),
     );
-    if (sessionKey && this.sessionSlots.has(sessionKey)) {
-      const boundId = this.sessionSlots.get(sessionKey);
-      const bound = geminiTabs.find((t) => t.id === boundId);
-      if (bound) return bound;
-    }
-    const reservedByOther = new Set<string>();
-    for (const [key, tid] of this.sessionSlots.entries()) {
-      if (key !== sessionKey) reservedByOther.add(tid);
-    }
-    return (
-      geminiTabs.find((t) => !this.busyTargetIds.has(t.id) && !reservedByOther.has(t.id)) ??
-      geminiTabs.find((t) => !this.busyTargetIds.has(t.id))
-    );
   }
 
-  private async waitForFreshGeminiReady(session: CdpSessionLike, timeoutMs = 10_000): Promise<void> {
+  private findReadOnlyGeminiTarget(targets: CdpTarget[], sessionKey?: string): CdpTarget | undefined {
+    const geminiTabs = this.filterGeminiTabs(targets);
+    if (sessionKey) {
+      const boundId = this.sessionStore.get(sessionKey);
+      if (boundId) {
+        const bound = geminiTabs.find((t) => t.id === boundId);
+        if (bound) return bound;
+      }
+    }
+    return geminiTabs.find((t) => !this.busyTargetIds.has(t.id)) ?? geminiTabs[0];
+  }
+
+  private async acquireTabSlot(
+    client: CdpClientLike,
+    opts: {
+      sessionKey?: string;
+      allowCreate: boolean;
+      targetUrl: string;
+      signal?: AbortSignal;
+      onProgress?: (info: GeminiProgressInfo) => void;
+    },
+  ): Promise<AcquireSlotResult> {
+    const maxTabs = this.policy.maxTabs ?? 4;
+    const waitMs = this.policy.slotWaitMs ?? 180_000;
+    const deadline = Date.now() + waitMs;
+    const owner = `ask:${process.pid}:${opts.sessionKey ?? 'anon'}`;
+    let waitTicks = 0;
+
+    while (true) {
+      if (opts.signal?.aborted) {
+        return { ok: false, kind: 'ABORTED' };
+      }
+
+      const allocLease = await FileLease.acquire(this.lockPathFor('alloc'), {
+        ttlMs: 15_000,
+        waitMs: Math.min(30_000, Math.max(500, deadline - Date.now())),
+        pollMs: 80,
+        owner,
+        signal: opts.signal,
+      });
+
+      if (!allocLease) {
+        if (opts.signal?.aborted) return { ok: false, kind: 'ABORTED' };
+        return { ok: false, kind: 'ERROR', error: 'E_ALLOC_LOCK_TIMEOUT: 無法取得分頁配置鎖。' };
+      }
+
+      let boundBusyId: string | null = null;
+      try {
+        let targets: CdpTarget[];
+        try {
+          targets = await client.listTargets(5000);
+        } catch (err) {
+          return {
+            ok: false,
+            kind: 'ERROR',
+            error: `CHROME_OFFLINE: 無法列出隔離 Chrome 分頁 (${String(err)})`,
+          };
+        }
+
+        const geminiTabs = this.filterGeminiTabs(targets);
+        const liveIds = new Set(geminiTabs.map((t) => t.id));
+        this.sessionStore.prune(liveIds);
+
+        // Case A: explicit sessionKey already bound to a live tab -> strictly serialize on it
+        if (opts.sessionKey) {
+          const boundId = this.sessionStore.get(opts.sessionKey);
+          if (boundId) {
+            const boundTab = geminiTabs.find((t) => t.id === boundId);
+            if (boundTab) {
+              if (!this.busyTargetIds.has(boundTab.id)) {
+                const lease = FileLease.tryAcquire(this.tabLockPath(boundTab.id), {
+                  ttlMs: 60_000,
+                  owner,
+                });
+                if (lease) {
+                  this.busyTargetIds.add(boundTab.id);
+                  this.sessionStore.touch(opts.sessionKey);
+                  return {
+                    ok: true,
+                    slot: {
+                      target: boundTab,
+                      lease,
+                      openedNewTab: false,
+                      reusedSession: true,
+                      forceNewChat: false,
+                    },
+                  };
+                }
+              }
+              boundBusyId = boundTab.id;
+            }
+          }
+        }
+
+        // Case B: not bound to a busy tab -> pick unbound free tab, open background tab, or LRU-evict
+        if (!boundBusyId) {
+          const bindings = this.sessionStore.snapshot();
+          const reservedIds = new Set(Object.values(bindings).map((b) => b.targetId));
+
+          // Priority 1: idle unbound tab
+          for (const tab of geminiTabs) {
+            if (reservedIds.has(tab.id) || this.busyTargetIds.has(tab.id)) continue;
+            const lease = FileLease.tryAcquire(this.tabLockPath(tab.id), { ttlMs: 60_000, owner });
+            if (lease) {
+              this.busyTargetIds.add(tab.id);
+              if (opts.sessionKey) this.sessionStore.bind(opts.sessionKey, tab.id);
+              return {
+                ok: true,
+                slot: {
+                  target: tab,
+                  lease,
+                  openedNewTab: false,
+                  reusedSession: false,
+                  forceNewChat: false,
+                },
+              };
+            }
+          }
+
+          // Priority 2: open a new background tab (if under maxTabs cap)
+          if (opts.allowCreate && geminiTabs.length < maxTabs) {
+            const authTab = this.findAuthTarget(targets);
+            if (geminiTabs.length === 0 && authTab && this.busyTargetIds.size === 0) {
+              return { ok: false, kind: 'NEED_HUMAN_AUTH', authTab };
+            }
+            const created = await client.newTab(opts.targetUrl, this.policy.allowedOrigins, 8000);
+            if (!created.webSocketDebuggerUrl) {
+              return { ok: false, kind: 'ERROR', error: 'E_NO_CDP_WEBSOCKET_URL' };
+            }
+            const lease = FileLease.tryAcquire(this.tabLockPath(created.id), {
+              ttlMs: 60_000,
+              owner,
+            });
+            if (lease) {
+              this.busyTargetIds.add(created.id);
+              if (opts.sessionKey) this.sessionStore.bind(opts.sessionKey, created.id);
+              return {
+                ok: true,
+                slot: {
+                  target: created,
+                  lease,
+                  openedNewTab: true,
+                  reusedSession: false,
+                  forceNewChat: false,
+                },
+              };
+            }
+          }
+
+          // Priority 3: LRU eviction of an idle bound tab (forces fresh /app so sessions never bleed)
+          const lruEntries = Object.entries(bindings).sort((a, b) => a[1].updatedAt - b[1].updatedAt);
+          for (const [, binding] of lruEntries) {
+            const tab = geminiTabs.find((t) => t.id === binding.targetId);
+            if (!tab || this.busyTargetIds.has(tab.id)) continue;
+            const lease = FileLease.tryAcquire(this.tabLockPath(tab.id), { ttlMs: 60_000, owner });
+            if (lease) {
+              this.busyTargetIds.add(tab.id);
+              this.sessionStore.unbindTarget(tab.id);
+              if (opts.sessionKey) this.sessionStore.bind(opts.sessionKey, tab.id);
+              return {
+                ok: true,
+                slot: {
+                  target: tab,
+                  lease,
+                  openedNewTab: false,
+                  reusedSession: false,
+                  forceNewChat: true,
+                },
+              };
+            }
+          }
+
+          // If not allowed to create and no tabs exist at all
+          if (!opts.allowCreate && geminiTabs.length === 0) {
+            return {
+              ok: false,
+              kind: 'ERROR',
+              error: 'NO_GEMINI_TAB: 找不到已開啟的 gemini.google.com 分頁。',
+            };
+          }
+        }
+      } finally {
+        allocLease.release();
+      }
+
+      if (Date.now() >= deadline) {
+        return {
+          ok: false,
+          kind: 'ERROR',
+          error: boundBusyId
+            ? `E_SLOT_TIMEOUT: sessionKey "${opts.sessionKey}" 綁定分頁忙碌中，等待逾時。`
+            : 'E_SLOT_TIMEOUT: 所有 Gemini 分頁槽位忙碌中，等待逾時。',
+        };
+      }
+
+      waitTicks += 1;
+      opts.onProgress?.({
+        progress: waitTicks,
+        message: boundBusyId
+          ? `等待分頁槽位釋放（sessionKey=${opts.sessionKey}）...`
+          : '等待空閒 Gemini 分頁槽位...',
+      });
+      await sleep(300, opts.signal);
+    }
+  }
+
+  private async waitForFreshGeminiReady(
+    session: CdpSessionLike,
+    timeoutMs = 10_000,
+    signal?: AbortSignal,
+  ): Promise<void> {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
-      await sleep(400);
+      if (signal?.aborted) return;
+      await sleep(400, signal);
+      if (signal?.aborted) return;
       const ready = await session.evaluate<boolean>(
         `(() => {
           const onFreshHome = location.pathname === '/app' || location.pathname === '/app/';
           const pSels = ${JSON.stringify(this.selectors.promptInput)};
-          const mSels = ${JSON.stringify(this.selectors.modelPickerButton ?? ["button[data-test-id='bard-mode-menu-button']"])};
           const rSels = ${JSON.stringify(this.selectors.responseContainer)};
           const hasPrompt = pSels.some((s) => Boolean(document.querySelector(s)));
-          const hasModel = mSels.some((s) => Boolean(document.querySelector(s)));
           const hasOldResponses = rSels.some((s) => document.querySelectorAll(s).length > 0);
-          return onFreshHome && hasPrompt && hasModel && !hasOldResponses;
+          return onFreshHome && hasPrompt && !hasOldResponses;
         })()`,
+        { signal },
       );
       if (ready) break;
     }
@@ -405,7 +817,7 @@ export class GeminiWorker {
     );
   }
 
-  private async inspectPageAuth(session: CdpSessionLike): Promise<PageAuthCheck> {
+  private async inspectPageAuth(session: CdpSessionLike, signal?: AbortSignal): Promise<PageAuthCheck> {
     const authSels = JSON.stringify(this.selectors.authIndicators);
     const captchaSels = JSON.stringify(this.selectors.captchaIndicators);
     return session.evaluate<PageAuthCheck>(
@@ -416,28 +828,72 @@ export class GeminiWorker {
         const hasCaptcha = captchaSels.some((s) => Boolean(document.querySelector(s)));
         return { url: location.href, hasAuthIndicator, hasCaptcha };
       })()`,
+      { signal },
     );
   }
 
-  async checkHealth(): Promise<GeminiHealthResult> {
+  async checkHealth(opts: { autoLaunch?: boolean } = {}): Promise<GeminiHealthResult> {
     const hourlyRemaining = this.rateLimiter.remaining(this.policy.limits.max_hourly_dispatches);
+    const desktop = this.desktopInspector(this.profileDir);
+    const desktopSummary = {
+      installed: desktop.installed,
+      running: desktop.running,
+      isolatedFromWorker: !desktop.sharesProfileWithWorker,
+    };
 
     if (!isLoopbackHost(this.policy.cdpHost)) {
       return {
         ok: false,
         status: 'NOT_ISOLATED',
         profileDir: this.profileDir,
+        endpointVerified: false,
+        desktopGemini: desktopSummary,
         hourlyRemaining,
         details: 'E_NON_LOOPBACK_CDP: CDP host must be loopback',
       };
     }
 
-    const markerCheck = verifySessionMarker(this.profileDir, this.policy);
-    if (!markerCheck.ok) {
+    if (!isIsolatedProfilePath(this.profileDir, this.policy.isolatedProfileDirName)) {
       return {
         ok: false,
         status: 'NOT_ISOLATED',
         profileDir: this.profileDir,
+        endpointVerified: false,
+        desktopGemini: desktopSummary,
+        hourlyRemaining,
+        details: 'E_SHARED_CHROME_PROFILE: profile path is not an isolated worker profile',
+      };
+    }
+
+    const ep = await this.ensureEndpoint(Boolean(opts.autoLaunch));
+    if (!ep.ok) {
+      const f = ep.failure;
+      const status: GeminiHealthResult['status'] =
+        f.status === 'OFFLINE' ? 'CHROME_OFFLINE' : 'IDENTITY_MISMATCH';
+      return {
+        ok: false,
+        status,
+        profileDir: this.profileDir,
+        cdpPort: f.port,
+        endpointVerified: false,
+        desktopGemini: desktopSummary,
+        hourlyRemaining,
+        details:
+          f.status === 'OFFLINE'
+            ? `${f.details}。請執行 node src/cli.ts launch（或 scripts/start-worker-chrome.ps1）啟動隔離 Chrome。`
+            : `${f.code}: ${f.details}`,
+      };
+    }
+
+    const markerCheck = verifySessionMarker(this.profileDir, this.policy);
+    if (!markerCheck.ok && ep.source !== 'DevToolsActivePort') {
+      return {
+        ok: false,
+        status: 'NOT_ISOLATED',
+        profileDir: this.profileDir,
+        cdpPort: ep.port,
+        endpointVerified: false,
+        desktopGemini: desktopSummary,
         hourlyRemaining,
         details: markerCheck.reason ?? 'E_SHARED_CHROME_PROFILE',
       };
@@ -446,21 +902,26 @@ export class GeminiWorker {
     let browserVersion: string;
     let targets: CdpTarget[];
     try {
-      const ver = await this.cdpClient.getVersion(5000);
+      const ver = await ep.client.getVersion(5000);
       browserVersion = ver.Browser;
-      targets = await this.cdpClient.listTargets(5000);
+      targets = await ep.client.listTargets(5000);
     } catch (err) {
       return {
         ok: false,
         status: 'CHROME_OFFLINE',
         profileDir: this.profileDir,
+        cdpPort: ep.port,
+        endpointVerified: false,
+        desktopGemini: desktopSummary,
         hourlyRemaining,
-        details: `無法連線至 127.0.0.1:${this.policy.cdpPort} (${String(err)})。請先執行 scripts/start-worker-chrome.ps1。`,
+        details: `無法連線至 127.0.0.1:${ep.port} (${String(err)})。請執行 node src/cli.ts launch。`,
       };
     }
 
+    const geminiTabs = this.filterGeminiTabs(targets);
+    const activeLeases = this.countActiveLeases();
     const authTab = this.findAuthTarget(targets);
-    const geminiTab = this.findGeminiTarget(targets);
+    const geminiTab = this.findReadOnlyGeminiTarget(targets);
 
     if (!geminiTab && authTab) {
       return {
@@ -469,6 +930,12 @@ export class GeminiWorker {
         url: authTab.url,
         browserVersion,
         profileDir: this.profileDir,
+        cdpPort: ep.port,
+        endpointVerified: true,
+        endpointSource: ep.source,
+        openGeminiTabs: geminiTabs.length,
+        activeLeases,
+        desktopGemini: desktopSummary,
         hourlyRemaining,
         details: '偵測到 Google 登入或同意畫面，請在隔離 Chrome 視窗手動完成登入。',
       };
@@ -480,12 +947,18 @@ export class GeminiWorker {
         status: 'NO_GEMINI_TAB',
         browserVersion,
         profileDir: this.profileDir,
+        cdpPort: ep.port,
+        endpointVerified: true,
+        endpointSource: ep.source,
+        openGeminiTabs: 0,
+        activeLeases,
+        desktopGemini: desktopSummary,
         hourlyRemaining,
-        details: '隔離 Chrome 已連線，但尚未開啟 https://gemini.google.com/app 分頁。',
+        details: '隔離 Chrome 已連線並通過身分驗證，但尚未開啟 https://gemini.google.com/app 分頁。',
       };
     }
 
-    const session = await this.cdpClient.connectTarget(
+    const session = await ep.client.connectTarget(
       geminiTab.webSocketDebuggerUrl,
       this.policy.allowedOrigins,
       this.policy.timeoutsMs.cdp,
@@ -503,6 +976,12 @@ export class GeminiWorker {
           url: auth.url,
           browserVersion,
           profileDir: this.profileDir,
+          cdpPort: ep.port,
+          endpointVerified: true,
+          endpointSource: ep.source,
+          openGeminiTabs: geminiTabs.length,
+          activeLeases,
+          desktopGemini: desktopSummary,
           hourlyRemaining,
           details: auth.hasCaptcha
             ? '偵測到驗證碼或人機驗證，請在隔離 Chrome 視窗手動完成。'
@@ -515,33 +994,80 @@ export class GeminiWorker {
         url: auth.url,
         browserVersion,
         profileDir: this.profileDir,
+        cdpPort: ep.port,
+        endpointVerified: true,
+        endpointSource: ep.source,
+        openGeminiTabs: geminiTabs.length,
+        activeLeases,
+        desktopGemini: desktopSummary,
         hourlyRemaining,
-        details: '隔離 Chrome 與 Gemini 網頁分頁已就緒。',
+        details: '隔離 Chrome（端點 GUID 已驗證、與桌面版 Gemini 隔離）與 Gemini 網頁分頁已就緒。',
       };
     } finally {
       await session.close();
     }
   }
 
+  async doctor(): Promise<GeminiDoctorResult> {
+    const policyOk = check_worker_policy(this.policy.limits).ok;
+    const profileIsolated = isIsolatedProfilePath(this.profileDir, this.policy.isolatedProfileDirName);
+    const desktopGemini = this.desktopInspector(this.profileDir);
+    const endpoint = this.injectedCdpClient
+      ? ({ ok: true as const, source: 'injected' as const, port: this.policy.cdpPort || 9222 })
+      : await this.endpointResolver(this.profileDir, this.policy);
+    const health = await this.checkHealth({ autoLaunch: false });
+    const usedLastHour = this.rateLimiter.countRecent();
+    const maxHourly = this.policy.limits.max_hourly_dispatches;
+
+    return {
+      ok: policyOk && profileIsolated && !desktopGemini.sharesProfileWithWorker && health.ok,
+      policyOk,
+      profileIsolated,
+      profileDir: this.profileDir,
+      chromePath: resolveChromePath(this.policy.chromePath),
+      endpoint,
+      desktopGemini,
+      coordination: {
+        dir: this.coordDir,
+        activeLeases: this.countActiveLeases(),
+        sessionBindings: Object.keys(this.sessionStore.snapshot()).length,
+      },
+      rateLimit: {
+        usedLastHour,
+        remaining: Math.max(0, maxHourly - usedLastHour),
+        maxHourly,
+      },
+      health,
+    };
+  }
+
   async probeSelectors(): Promise<GeminiProbeResult> {
-    const markerCheck = verifySessionMarker(this.profileDir, this.policy);
-    if (!markerCheck.ok) {
-      return { ok: false, status: 'NOT_ISOLATED', details: markerCheck.reason };
+    if (!isIsolatedProfilePath(this.profileDir, this.policy.isolatedProfileDirName)) {
+      return { ok: false, status: 'NOT_ISOLATED', details: 'E_SHARED_CHROME_PROFILE' };
+    }
+
+    const ep = await this.ensureEndpoint(false);
+    if (!ep.ok) {
+      return {
+        ok: false,
+        status: ep.failure.status === 'OFFLINE' ? 'CHROME_OFFLINE' : 'IDENTITY_MISMATCH',
+        details: `${ep.failure.code}: ${ep.failure.details}`,
+      };
     }
 
     let targets: CdpTarget[];
     try {
-      targets = await this.cdpClient.listTargets(5000);
+      targets = await ep.client.listTargets(5000);
     } catch (err) {
       return { ok: false, status: 'CHROME_OFFLINE', details: String(err) };
     }
 
-    const geminiTab = this.findGeminiTarget(targets);
+    const geminiTab = this.findReadOnlyGeminiTarget(targets);
     if (!geminiTab || !geminiTab.webSocketDebuggerUrl) {
       return { ok: false, status: 'NO_GEMINI_TAB', details: '找不到 gemini.google.com 分頁。' };
     }
 
-    const session = await this.cdpClient.connectTarget(
+    const session = await ep.client.connectTarget(
       geminiTab.webSocketDebuggerUrl,
       this.policy.allowedOrigins,
       this.policy.timeoutsMs.cdp,
@@ -620,6 +1146,8 @@ export class GeminiWorker {
         const userSels = ${userSels};
         const scope = ${JSON.stringify(scope)};
         const maxImageBytes = ${JSON.stringify(maxBytes)};
+        // Keep single Runtime.evaluate CDP WebSocket payload safely below ~4 MiB frame limit
+        const maxCdpImageBytes = Math.min(maxImageBytes, 2_200_000);
 
         function queryAllFirst(sels) {
           for (const s of sels) {
@@ -689,7 +1217,7 @@ export class GeminiWorker {
                   const resp = await fetch(src);
                   if (resp.ok) {
                     const blob = await resp.blob();
-                    if (blob.type.startsWith('image/') && totalImgBytes + blob.size <= maxImageBytes) {
+                    if (blob.type.startsWith('image/') && totalImgBytes + blob.size <= maxCdpImageBytes) {
                       const dataUrl = await new Promise((resolve, reject) => {
                         const reader = new FileReader();
                         reader.onload = () => resolve(String(reader.result || ''));
@@ -704,7 +1232,7 @@ export class GeminiWorker {
                   }
                 } catch {}
 
-                // Fallback for revoked blob: URLs (e.g. Gemini Web revokes blob URLs after <img> loads)
+                // Fallback for revoked blob: URLs or oversized PNGs exceeding CDP WebSocket frame limits
                 if (!extracted && img.complete && w > 0 && h > 0) {
                   try {
                     const canvas = document.createElement('canvas');
@@ -718,11 +1246,17 @@ export class GeminiWorker {
                       let comma = dataUrl.indexOf(',');
                       let b64 = comma > 0 ? dataUrl.slice(comma + 1) : '';
                       let est = Math.floor(b64.length * 0.75);
-                      if (totalImgBytes + est > maxImageBytes) {
+                      if (totalImgBytes + est > maxCdpImageBytes) {
                         dataUrl = canvas.toDataURL('image/jpeg', 0.92);
                         mime = 'image/jpeg';
                         comma = dataUrl.indexOf(',');
                         b64 = comma > 0 ? dataUrl.slice(comma + 1) : '';
+                        est = Math.floor(b64.length * 0.75);
+                        if (totalImgBytes + est > maxCdpImageBytes) {
+                          dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+                          comma = dataUrl.indexOf(',');
+                          b64 = comma > 0 ? dataUrl.slice(comma + 1) : '';
+                        }
                       }
                       if (b64) {
                         extracted = { src, mime, base64: b64 };
@@ -734,7 +1268,7 @@ export class GeminiWorker {
 
               if (extracted) {
                 const estBytes = Math.floor(extracted.base64.length * 0.75);
-                if (totalImgBytes + estBytes <= maxImageBytes) {
+                if (totalImgBytes + estBytes <= maxCdpImageBytes) {
                   totalImgBytes += estBytes;
                   images.push(extracted);
                 }
@@ -1156,6 +1690,209 @@ export class GeminiWorker {
     warnings.push(`MODE_TOGGLE_NOT_FOUND:${mode}`);
   }
 
+  private buildLongPollExpression(beforeCount: number, maxWaitMs: number, quietMs: number): string {
+    return `(async () => {
+      const authSels = ${JSON.stringify(this.selectors.authIndicators)};
+      const captchaSels = ${JSON.stringify(this.selectors.captchaIndicators)};
+      const stopSels = ${JSON.stringify(this.selectors.stopButton)};
+      const respSels = ${JSON.stringify(this.selectors.responseContainer)};
+      const confirmSels = ${JSON.stringify(this.selectors.researchPlanConfirmButton)};
+      const before = ${JSON.stringify(beforeCount)};
+      const maxWait = ${JSON.stringify(maxWaitMs)};
+      const quietMs = ${JSON.stringify(quietMs)};
+
+      function snapshot() {
+        const hasAuthIndicator = authSels.some((s) => Boolean(document.querySelector(s)));
+        const hasCaptcha = captchaSels.some((s) => Boolean(document.querySelector(s)));
+        const isGenerating = stopSels.some((s) => Boolean(document.querySelector(s)));
+        const hasResearchConfirm = confirmSels.some((s) => Boolean(document.querySelector(s)));
+
+        let nodes = [];
+        for (const s of respSels) {
+          const found = Array.from(document.querySelectorAll(s));
+          if (found.length > 0) { nodes = found; break; }
+        }
+        const latest = nodes.length > 0 ? nodes[nodes.length - 1] : null;
+        const latestTextLen = latest ? (latest.innerText || latest.textContent || '').trim().length : 0;
+        const imgEls = latest ? Array.from(latest.querySelectorAll('img')) : [];
+        const latestImageCount = imgEls.length;
+        const imagesPending = imgEls.filter((img) => Boolean(img.currentSrc || img.src) && !img.complete).length;
+        return {
+          url: location.href,
+          hasAuthIndicator,
+          hasCaptcha,
+          responseCount: nodes.length,
+          isGenerating,
+          hasResearchConfirm,
+          latestTextLen,
+          latestImageCount,
+          imagesPending,
+        };
+      }
+
+      const first = snapshot();
+      if (first.hasAuthIndicator || first.hasCaptcha || first.hasResearchConfirm) {
+        return { ...first, settled: false };
+      }
+
+      return await new Promise((resolve) => {
+        let settledTimer = null;
+        let maxTimer = null;
+        let done = false;
+        let lastSignature = first.responseCount + ':' + first.latestTextLen + ':' + first.latestImageCount + ':' + first.imagesPending + ':' + first.isGenerating;
+
+        function finish(state, settled) {
+          if (done) return;
+          done = true;
+          if (settledTimer) clearTimeout(settledTimer);
+          if (maxTimer) clearTimeout(maxTimer);
+          try { observer.disconnect(); } catch {}
+          document.removeEventListener('load', onActivity, true);
+          resolve({ ...state, settled });
+        }
+
+        function evaluateNow() {
+          if (done) return;
+          const st = snapshot();
+          if (st.hasAuthIndicator || st.hasCaptcha || st.hasResearchConfirm) {
+            finish(st, false);
+            return;
+          }
+          const sig = st.responseCount + ':' + st.latestTextLen + ':' + st.latestImageCount + ':' + st.imagesPending + ':' + st.isGenerating;
+          if (sig !== lastSignature) {
+            lastSignature = sig;
+            if (settledTimer) {
+              clearTimeout(settledTimer);
+              settledTimer = null;
+            }
+          }
+          const hasNewResponse =
+            st.responseCount > before ||
+            (before === 0 && (st.latestTextLen > 0 || st.latestImageCount > 0));
+          const readyToSettle =
+            hasNewResponse &&
+            !st.isGenerating &&
+            st.imagesPending === 0 &&
+            (st.latestTextLen > 0 || st.latestImageCount > 0);
+          if (readyToSettle) {
+            if (!settledTimer) {
+              settledTimer = setTimeout(() => {
+                const recheck = snapshot();
+                const stillNew =
+                  recheck.responseCount > before ||
+                  (before === 0 && (recheck.latestTextLen > 0 || recheck.latestImageCount > 0));
+                if (
+                  stillNew &&
+                  !recheck.isGenerating &&
+                  recheck.imagesPending === 0 &&
+                  (recheck.latestTextLen > 0 || recheck.latestImageCount > 0)
+                ) {
+                  finish(recheck, true);
+                } else {
+                  settledTimer = null;
+                  evaluateNow();
+                }
+              }, quietMs);
+            }
+          } else if (settledTimer) {
+            clearTimeout(settledTimer);
+            settledTimer = null;
+          }
+        }
+
+        function onActivity() {
+          evaluateNow();
+        }
+
+        const observer = new MutationObserver(onActivity);
+        try {
+          observer.observe(document.body || document.documentElement, {
+            childList: true,
+            characterData: true,
+            subtree: true,
+          });
+        } catch {}
+        document.addEventListener('load', onActivity, true);
+        maxTimer = setTimeout(() => finish(snapshot(), false), maxWait);
+        evaluateNow();
+      });
+    })()`;
+  }
+
+  private async bestEffortStopGeneration(session: CdpSessionLike): Promise<void> {
+    try {
+      await session.evaluate(
+        `(() => {
+          const sels = ${JSON.stringify(this.selectors.stopButton)};
+          for (const s of sels) {
+            const el = document.querySelector(s);
+            if (el) { el.click(); return true; }
+          }
+          return false;
+        })()`,
+        { timeoutMs: 2_000 },
+      );
+    } catch {
+      // best effort only
+    }
+  }
+
+  private async reconnectTargetSession(
+    targetId: string,
+    oldSession: CdpSessionLike,
+    signal?: AbortSignal,
+  ): Promise<{ ok: true; session: CdpSessionLike } | { ok: false; error: string }> {
+    const backoffs = [500, 1500, 3000];
+    try {
+      await oldSession.close();
+    } catch {
+      // ignore
+    }
+
+    for (let attempt = 0; attempt < backoffs.length; attempt += 1) {
+      if (signal?.aborted) {
+        return { ok: false, error: 'E_ABORTED: 任務已由呼叫端取消。' };
+      }
+      await sleep(backoffs[attempt], signal);
+      if (signal?.aborted) {
+        return { ok: false, error: 'E_ABORTED: 任務已由呼叫端取消。' };
+      }
+
+      const ep = await this.ensureEndpoint(false);
+      if (!ep.ok) {
+        if (ep.failure.status !== 'OFFLINE') {
+          return { ok: false, error: `${ep.failure.code}: ${ep.failure.details}` };
+        }
+        continue;
+      }
+
+      try {
+        const targets = await ep.client.listTargets(5000);
+        const found = targets.find((t) => t.id === targetId && Boolean(t.webSocketDebuggerUrl));
+        if (!found || !found.webSocketDebuggerUrl) {
+          return {
+            ok: false,
+            error: 'E_TARGET_LOST: Gemini 分頁在生成期間被關閉或崩潰（為避免重複送出，未自動重送）。',
+          };
+        }
+        const nextSession = await ep.client.connectTarget(
+          found.webSocketDebuggerUrl,
+          this.policy.allowedOrigins,
+          this.policy.timeoutsMs.cdp,
+        );
+        await this.prepareSession(nextSession);
+        return { ok: true, session: nextSession };
+      } catch {
+        // retry next backoff
+      }
+    }
+
+    return {
+      ok: false,
+      error: 'E_CDP_RECONNECT_FAILED: 輪詢期間 CDP WebSocket 斷線且重連 3 次失敗（為避免重複送出，未自動重送）。',
+    };
+  }
+
   async ask(req: GeminiAskRequest): Promise<GeminiAskResult> {
     const mode: GeminiMode = req.mode ?? 'chat';
     const prompt = typeof req.prompt === 'string' ? req.prompt : '';
@@ -1164,8 +1901,14 @@ export class GeminiWorker {
       ? path.resolve(req.outDir)
       : resolveProjectRelativePath(this.policy.defaultOutDir);
     const attachPaths = Array.isArray(req.attachPaths) ? req.attachPaths : [];
+    const signal = req.signal;
+    const onProgress = req.onProgress;
 
     let ctx: WorkerLifecycleContext = create_worker_lifecycle();
+
+    if (signal?.aborted) {
+      return { status: 'ERROR', lifecycle: ctx.state, error: 'E_ABORTED: 任務已由呼叫端取消。' };
+    }
 
     const attachInfo = inspectAttachments(attachPaths, this.policy);
     if (!attachInfo.ok && !attachInfo.hasConfidential) {
@@ -1176,7 +1919,14 @@ export class GeminiWorker {
       };
     }
 
+    const profilePathIsolated = isIsolatedProfilePath(
+      this.profileDir,
+      this.policy.isolatedProfileDirName,
+    );
     const markerCheck = verifySessionMarker(this.profileDir, this.policy);
+    const localProfileOk = this.injectedCdpClient
+      ? markerCheck.ok
+      : profilePathIsolated && (markerCheck.ok || this.policy.autoLaunch !== false);
     const confidentialWorkspace =
       isConfidentialPath(workspacePath, this.policy) ||
       isConfidentialPath(outDir, this.policy) ||
@@ -1185,15 +1935,63 @@ export class GeminiWorker {
     const targetUrl = 'https://gemini.google.com/app';
     const hourlyCount = this.rateLimiter.countRecent();
 
-    const guardInput: DispatchGuardInput = {
+    // Phase 1: Pure local A-Lang guard check BEFORE any network/CDP traffic or Chrome launch
+    const baseGuardInput: DispatchGuardInput = {
       is_loopback: isLoopbackHost(this.policy.cdpHost),
-      is_isolated_profile: markerCheck.ok,
+      is_isolated_profile: localProfileOk,
+      is_endpoint_verified: true,
       is_allowed_origin: isAllowedOrigin(targetUrl, this.policy.allowedOrigins),
       is_confidential_path: confidentialWorkspace,
       prompt_len: Array.from(prompt).length,
       attach_count: attachInfo.attachCount,
       max_attach_mb: attachInfo.maxAttachMb,
       hourly_count: hourlyCount,
+    };
+
+    const localCheck = check_dispatch_guard(baseGuardInput);
+    if (!localCheck.ok) {
+      return {
+        status: 'BLOCKED',
+        lifecycle: ctx.state,
+        error: 'rule_failed:dispatch_guard',
+        ruleErrors: localCheck.errors,
+        reason: localProfileOk ? undefined : markerCheck.reason ?? 'E_SHARED_CHROME_PROFILE',
+      };
+    }
+
+    // Phase 2: Resolve & cryptographically/GUID-verify the isolated Chrome endpoint
+    const ep = await this.ensureEndpoint(true);
+    if (!ep.ok) {
+      if (ep.failure.status === 'OFFLINE') {
+        return {
+          status: 'ERROR',
+          lifecycle: ctx.state,
+          error: `CHROME_OFFLINE: ${ep.failure.details}`,
+        };
+      }
+      const unverifiedInput: DispatchGuardInput = {
+        ...baseGuardInput,
+        is_endpoint_verified: false,
+      };
+      const rejected = step_worker_lifecycle(ctx, 'precheck', {
+        dispatch_guard: unverifiedInput,
+      });
+      return {
+        status: 'BLOCKED',
+        lifecycle: ctx.state,
+        error: rejected.ok ? 'rule_failed:dispatch_guard' : rejected.error,
+        ruleErrors: rejected.ok ? ['E_CDP_IDENTITY_MISMATCH'] : rejected.ruleErrors,
+        reason: `${ep.failure.code}: ${ep.failure.details}`,
+      };
+    }
+
+    const postLaunchMarkerOk =
+      ep.source === 'DevToolsActivePort' ||
+      verifySessionMarker(this.profileDir, this.policy).ok;
+    const guardInput: DispatchGuardInput = {
+      ...baseGuardInput,
+      is_isolated_profile: profilePathIsolated && postLaunchMarkerOk,
+      is_endpoint_verified: true,
     };
 
     const precheckStep = step_worker_lifecycle(ctx, 'precheck', {
@@ -1205,68 +2003,79 @@ export class GeminiWorker {
         lifecycle: ctx.state,
         error: precheckStep.error,
         ruleErrors: precheckStep.ruleErrors,
-        reason: markerCheck.ok ? undefined : markerCheck.reason,
+        reason: postLaunchMarkerOk ? undefined : 'E_SHARED_CHROME_PROFILE',
       };
     }
     ctx = precheckStep.ctx;
 
-    // Connect to isolated Chrome
-    let targets: CdpTarget[];
-    try {
-      targets = await this.cdpClient.listTargets(5000);
-    } catch (err) {
-      return {
-        status: 'ERROR',
-        lifecycle: ctx.state,
-        error: `CHROME_OFFLINE: 無法連線至 127.0.0.1:${this.policy.cdpPort} (${String(err)})`,
-      };
-    }
+    // Acquire an exclusive cross-process tab slot (lease + session store)
+    const slotRes = await this.acquireTabSlot(ep.client, {
+      sessionKey: req.sessionKey,
+      allowCreate: true,
+      targetUrl,
+      signal,
+      onProgress,
+    });
 
-    let geminiTab = this.findGeminiTarget(targets, req.sessionKey);
-    let openedNewTab = false;
-    if (!geminiTab) {
-      const authTab = this.findAuthTarget(targets);
-      if (authTab && this.busyTargetIds.size === 0) {
+    if (!slotRes.ok) {
+      if (slotRes.kind === 'NEED_HUMAN_AUTH') {
         const paused = step_worker_lifecycle(ctx, 'pause_for_human_auth');
         if (paused.ok) ctx = paused.ctx;
         return {
           status: 'NEED_HUMAN_AUTH',
           lifecycle: ctx.state,
-          reason: `偵測到 Google 登入頁 (${authTab.url})`,
+          reason: `偵測到 Google 登入頁 (${slotRes.authTab.url})`,
           actionRequired: '請在隔離 Chrome 視窗手動完成登入後，再重新呼叫 gemini_ask。',
         };
       }
-      geminiTab = await this.cdpClient.newTab(targetUrl, this.policy.allowedOrigins, 8000);
-      openedNewTab = true;
-      await sleep(1500);
+      if (slotRes.kind === 'ABORTED') {
+        return { status: 'ERROR', lifecycle: ctx.state, error: 'E_ABORTED: 任務已由呼叫端取消。' };
+      }
+      return { status: 'ERROR', lifecycle: ctx.state, error: slotRes.error };
     }
 
-    if (!geminiTab.webSocketDebuggerUrl) {
-      return {
-        status: 'ERROR',
-        lifecycle: ctx.state,
-        error: 'E_NO_CDP_WEBSOCKET_URL',
-      };
-    }
-
-    this.busyTargetIds.add(geminiTab.id);
-    if (req.sessionKey) {
-      this.sessionSlots.set(req.sessionKey, geminiTab.id);
-    }
-
-    const session = await this.cdpClient.connectTarget(
-      geminiTab.webSocketDebuggerUrl,
-      this.policy.allowedOrigins,
-      this.policy.timeoutsMs.cdp,
-    );
-
+    const { target: geminiTab, lease: tabLease, openedNewTab, forceNewChat } = slotRes.slot;
+    let session: CdpSessionLike | null = null;
     const warnings: string[] = [];
+
+    // Zero-leak guarantee: connectTarget and ALL subsequent work live inside try/finally
     try {
-      if (openedNewTab) {
-        await this.waitForFreshGeminiReady(session, 10_000);
+      if (!geminiTab.webSocketDebuggerUrl) {
+        return {
+          status: 'ERROR',
+          lifecycle: ctx.state,
+          tabId: geminiTab.id,
+          sessionKey: req.sessionKey,
+          error: 'E_NO_CDP_WEBSOCKET_URL',
+        };
       }
 
-      const auth = await this.inspectPageAuth(session);
+      if (openedNewTab) {
+        await sleep(1500, signal);
+      }
+
+      session = await ep.client.connectTarget(
+        geminiTab.webSocketDebuggerUrl,
+        this.policy.allowedOrigins,
+        this.policy.timeoutsMs.cdp,
+      );
+      await this.prepareSession(session);
+
+      if (openedNewTab || ep.autoLaunched) {
+        await this.waitForFreshGeminiReady(session, 15_000, signal);
+      }
+
+      if (signal?.aborted) {
+        return {
+          status: 'ERROR',
+          lifecycle: ctx.state,
+          tabId: geminiTab.id,
+          sessionKey: req.sessionKey,
+          error: 'E_ABORTED: 任務已由呼叫端取消。',
+        };
+      }
+
+      const auth = await this.inspectPageAuth(session, signal);
       if (
         isAuthChallengeUrl(auth.url, this.policy.authChallengeHosts) ||
         auth.hasAuthIndicator ||
@@ -1286,8 +2095,32 @@ export class GeminiWorker {
         };
       }
 
+      // Atomic cross-process rate limit check-and-record BEFORE advancing to dispatch
+      const reservation = this.rateLimiter.tryRecordDispatch(
+        this.policy.limits.max_hourly_dispatches,
+      );
+      if (!reservation.ok) {
+        const overInput: DispatchGuardInput = {
+          ...guardInput,
+          hourly_count: reservation.count,
+        };
+        const blocked = step_worker_lifecycle(ctx, 'dispatch', { dispatch_guard: overInput });
+        return {
+          status: 'BLOCKED',
+          lifecycle: ctx.state,
+          tabId: geminiTab.id,
+          sessionKey: req.sessionKey,
+          error: blocked.ok ? 'rule_failed:dispatch_guard' : blocked.error,
+          ruleErrors: blocked.ok ? ['E_HOURLY_RATE_LIMIT'] : blocked.ruleErrors,
+        };
+      }
+
+      const dispatchGuardForStep: DispatchGuardInput = {
+        ...guardInput,
+        hourly_count: Math.max(0, reservation.count - 1),
+      };
       const dispatchStep = step_worker_lifecycle(ctx, 'dispatch', {
-        dispatch_guard: guardInput,
+        dispatch_guard: dispatchGuardForStep,
       });
       if (!dispatchStep.ok) {
         return {
@@ -1300,45 +2133,45 @@ export class GeminiWorker {
         };
       }
       ctx = dispatchStep.ctx;
-      this.rateLimiter.recordDispatch();
 
       let beforeCount = 0;
+      const shouldStartFreshChat = (Boolean(req.newChat) || forceNewChat) && !openedNewTab;
+      const activeSession = session;
+
       const submitResult = await this.withSubmitLock(async () => {
-        if (this.busyTargetIds.size > 1) {
-          try {
-            await session.send('Page.bringToFront');
-            await sleep(250);
-          } catch {
-            // ignore in mock or restricted environments
-          }
+        if (!tabLease.refresh()) {
+          return {
+            ok: false as const,
+            error: 'E_LEASE_LOST: 分頁租約在送出前已失效。',
+          };
         }
 
-        if (req.newChat && !openedNewTab) {
-          await session.navigate(targetUrl, this.policy.timeoutsMs.cdp);
-          await this.waitForFreshGeminiReady(session, 10_000);
+        if (shouldStartFreshChat) {
+          await activeSession.navigate(targetUrl, this.policy.timeoutsMs.cdp);
+          await this.waitForFreshGeminiReady(activeSession, 10_000, signal);
         }
 
         // Optional surface switch ("對話" vs "任務")
         if (req.surface) {
-          await this.selectSurface(session, req.surface, warnings);
+          await this.selectSurface(activeSession, req.surface, warnings);
         }
 
         // Optional model tier & thinking level switch
         if (req.model && req.model !== 'default') {
-          await this.selectModelTier(session, req.model, warnings);
+          await this.selectModelTier(activeSession, req.model, warnings);
         }
         if (req.thinkingLevel && req.thinkingLevel !== 'default') {
-          await this.selectThinkingLevel(session, req.thinkingLevel, warnings);
+          await this.selectThinkingLevel(activeSession, req.thinkingLevel, warnings);
         }
 
         // Optional tool mode toggle (deep_research / image / canvas)
         if (mode === 'deep_research' || mode === 'image' || mode === 'canvas') {
-          await this.selectToolMode(session, mode, warnings);
+          await this.selectToolMode(activeSession, mode, warnings);
         }
 
         // Optional attachments
         if (attachInfo.canonicalPaths.length > 0) {
-          let inputSel = await session.evaluate<string | null>(
+          let inputSel = await activeSession.evaluate<string | null>(
             `(() => {
               const sels = ${JSON.stringify(this.selectors.fileInput)};
               for (const s of sels) {
@@ -1348,7 +2181,7 @@ export class GeminiWorker {
             })()`,
           );
           if (!inputSel) {
-            await session.evaluate(
+            await activeSession.evaluate(
               `(() => {
                 const triggers = ${JSON.stringify(this.selectors.uploadTrigger)};
                 for (const s of triggers) {
@@ -1358,15 +2191,15 @@ export class GeminiWorker {
                 return false;
               })()`,
             );
-            await sleep(500);
+            await sleep(500, signal);
             inputSel = this.selectors.fileInput[0] ?? "input[type='file']";
           }
-          await session.setFileInputFiles(inputSel, attachInfo.canonicalPaths);
-          await sleep(800);
+          await activeSession.setFileInputFiles(inputSel, attachInfo.canonicalPaths);
+          await sleep(800, signal);
         }
 
         // Count responses before sending
-        beforeCount = await session.evaluate<number>(
+        beforeCount = await activeSession.evaluate<number>(
           `(() => {
             const sels = ${JSON.stringify(this.selectors.responseContainer)};
             for (const s of sels) {
@@ -1377,20 +2210,29 @@ export class GeminiWorker {
           })()`,
         );
 
-        // Focus prompt box
-        const focused = await session.evaluate<boolean>(
-          `(() => {
-            const sels = ${JSON.stringify(this.selectors.promptInput)};
-            for (const s of sels) {
-              const el = document.querySelector(s);
-              if (el) {
-                el.focus();
-                return true;
+        // Focus prompt box (retry briefly on real Chrome during SPA hydration)
+        const focusPromptOnce = () =>
+          activeSession.evaluate<boolean>(
+            `(() => {
+              const sels = ${JSON.stringify(this.selectors.promptInput)};
+              for (const s of sels) {
+                const el = document.querySelector(s);
+                if (el) {
+                  el.focus();
+                  return true;
+                }
               }
-            }
-            return false;
-          })()`,
-        );
+              return false;
+            })()`,
+          );
+        let focused = await focusPromptOnce();
+        if (!focused && !this.injectedCdpClient) {
+          const focusDeadline = Date.now() + 8_000;
+          while (!focused && Date.now() < focusDeadline && !signal?.aborted) {
+            await sleep(400, signal);
+            focused = await focusPromptOnce();
+          }
+        }
         if (!focused) {
           return {
             ok: false as const,
@@ -1399,14 +2241,15 @@ export class GeminiWorker {
           };
         }
 
-        await session.insertText(prompt);
+        await activeSession.insertText(prompt);
 
         // Wait up to 3s for send button to become enabled, then click ONCE
         const enableDeadline = Date.now() + 3000;
         let clickedOnce = false;
+        let triedExecCommandFallback = false;
         while (Date.now() < enableDeadline) {
-          await sleep(200);
-          clickedOnce = await session.evaluate<boolean>(
+          await sleep(200, signal);
+          clickedOnce = await activeSession.evaluate<boolean>(
             `(() => {
               const sels = ${JSON.stringify(this.selectors.sendButton)};
               for (const s of sels) {
@@ -1420,6 +2263,29 @@ export class GeminiWorker {
             })()`,
           );
           if (clickedOnce) break;
+          // If Input.insertText did not populate an unfocused background tab, fall back once to execCommand
+          if (!triedExecCommandFallback && Date.now() > enableDeadline - 1800) {
+            triedExecCommandFallback = true;
+            await activeSession.evaluate<boolean>(
+              `(() => {
+                const pSels = ${JSON.stringify(this.selectors.promptInput)};
+                const txt = ${JSON.stringify(prompt)};
+                for (const s of pSels) {
+                  const el = document.querySelector(s);
+                  if (el) {
+                    if ((el.innerText || '').trim().length === 0) {
+                      el.focus();
+                      document.execCommand('insertText', false, txt);
+                      el.dispatchEvent(new InputEvent('input', { bubbles: true, data: txt, inputType: 'insertText' }));
+                      return true;
+                    }
+                    return false;
+                  }
+                }
+                return false;
+              })()`,
+            );
+          }
         }
 
         // Confirm submission via ANY of: empty input, stop button visible, or responseCount increased.
@@ -1428,8 +2294,8 @@ export class GeminiWorker {
         if (clickedOnce) {
           const confirmDeadline = Date.now() + 2500;
           while (Date.now() < confirmDeadline) {
-            await sleep(300);
-            submitted = await session.evaluate<boolean>(
+            await sleep(300, signal);
+            submitted = await activeSession.evaluate<boolean>(
               `(() => {
                 const pSels = ${JSON.stringify(this.selectors.promptInput)};
                 const stopSels = ${JSON.stringify(this.selectors.stopButton)};
@@ -1454,13 +2320,13 @@ export class GeminiWorker {
         }
 
         if (!submitted) {
-          await session.send('Input.dispatchKeyEvent', {
+          await activeSession.send('Input.dispatchKeyEvent', {
             type: 'keyDown',
             key: 'Enter',
             code: 'Enter',
             windowsVirtualKeyCode: 13,
           });
-          await session.send('Input.dispatchKeyEvent', {
+          await activeSession.send('Input.dispatchKeyEvent', {
             type: 'keyUp',
             key: 'Enter',
             code: 'Enter',
@@ -1468,7 +2334,7 @@ export class GeminiWorker {
           });
         }
         return { ok: true as const };
-      });
+      }, signal);
 
       if (!submitResult.ok) {
         return {
@@ -1480,7 +2346,7 @@ export class GeminiWorker {
         };
       }
 
-      // Deterministic polling loop (0 LLM tokens)
+      // Deterministic event-driven in-page long-poll loop (0 LLM tokens)
       const timeoutMs =
         req.timeoutMs ??
         (mode === 'canvas' ? this.policy.timeoutsMs.chat : this.policy.timeoutsMs[mode]);
@@ -1488,42 +2354,91 @@ export class GeminiWorker {
       let stablePolls = 0;
       let lastLen = -1;
       let lastImgCount = -1;
+      let pollRound = 0;
+      let completedPoll = false;
 
       while (Date.now() < deadline) {
-        await sleep(this.pollIntervalMs);
-        const poll = await session.evaluate<PagePollState>(
-          `(() => {
-            const authSels = ${JSON.stringify(this.selectors.authIndicators)};
-            const captchaSels = ${JSON.stringify(this.selectors.captchaIndicators)};
-            const stopSels = ${JSON.stringify(this.selectors.stopButton)};
-            const respSels = ${JSON.stringify(this.selectors.responseContainer)};
-            const confirmSels = ${JSON.stringify(this.selectors.researchPlanConfirmButton)};
+        if (signal?.aborted) {
+          await this.bestEffortStopGeneration(session);
+          return {
+            status: 'ERROR',
+            lifecycle: ctx.state,
+            tabId: geminiTab.id,
+            sessionKey: req.sessionKey,
+            error: 'E_ABORTED: 任務已由呼叫端取消。',
+          };
+        }
 
-            const hasAuthIndicator = authSels.some((s) => Boolean(document.querySelector(s)));
-            const hasCaptcha = captchaSels.some((s) => Boolean(document.querySelector(s)));
-            const isGenerating = stopSels.some((s) => Boolean(document.querySelector(s)));
-            const hasResearchConfirm = confirmSels.some((s) => Boolean(document.querySelector(s)));
+        if (!tabLease.refresh()) {
+          return {
+            status: 'ERROR',
+            lifecycle: ctx.state,
+            tabId: geminiTab.id,
+            sessionKey: req.sessionKey,
+            error: 'E_LEASE_LOST: 分頁租約已失效，為避免覆寫其他任務已中止。',
+          };
+        }
 
-            let nodes = [];
-            for (const s of respSels) {
-              const found = Array.from(document.querySelectorAll(s));
-              if (found.length > 0) { nodes = found; break; }
-            }
-            const latest = nodes.length > 0 ? nodes[nodes.length - 1] : null;
-            const latestTextLen = latest ? (latest.innerText || latest.textContent || '').trim().length : 0;
-            const latestImageCount = latest ? latest.querySelectorAll('img').length : 0;
+        const remainingMs = Math.max(200, deadline - Date.now());
+        const waitSliceMs = Math.min(this.longPollMaxWaitMs, remainingMs);
+        if (pollRound === 0) {
+          await sleep(Math.min(this.pollIntervalMs, remainingMs), signal);
+        } else if (this.injectedCdpClient) {
+          await sleep(Math.min(this.pollIntervalMs, remainingMs), signal);
+        }
+
+        if (signal?.aborted) {
+          await this.bestEffortStopGeneration(session);
+          return {
+            status: 'ERROR',
+            lifecycle: ctx.state,
+            tabId: geminiTab.id,
+            sessionKey: req.sessionKey,
+            error: 'E_ABORTED: 任務已由呼叫端取消。',
+          };
+        }
+
+        pollRound += 1;
+        onProgress?.({
+          progress: pollRound,
+          message: `等待 Gemini 回覆生成中（round ${pollRound}）...`,
+        });
+
+        let poll: PagePollState;
+        try {
+          poll = await session.evaluate<PagePollState>(
+            this.buildLongPollExpression(beforeCount, waitSliceMs, this.quietPeriodMs),
+            {
+              awaitPromise: true,
+              timeoutMs: waitSliceMs + 10_000,
+              signal,
+            },
+          );
+        } catch (err) {
+          if (signal?.aborted || String(err).includes('E_ABORTED')) {
+            await this.bestEffortStopGeneration(session);
             return {
-              url: location.href,
-              hasAuthIndicator,
-              hasCaptcha,
-              responseCount: nodes.length,
-              isGenerating,
-              hasResearchConfirm,
-              latestTextLen,
-              latestImageCount,
+              status: 'ERROR',
+              lifecycle: ctx.state,
+              tabId: geminiTab.id,
+              sessionKey: req.sessionKey,
+              error: 'E_ABORTED: 任務已由呼叫端取消。',
             };
-          })()`,
-        );
+          }
+          const rec = await this.reconnectTargetSession(geminiTab.id, session, signal);
+          if (!rec.ok) {
+            return {
+              status: 'ERROR',
+              lifecycle: ctx.state,
+              tabId: geminiTab.id,
+              sessionKey: req.sessionKey,
+              error: rec.error,
+            };
+          }
+          session = rec.session;
+          warnings.push('CDP_SESSION_RECONNECTED');
+          continue;
+        }
 
         if (
           isAuthChallengeUrl(poll.url, this.policy.authChallengeHosts) ||
@@ -1535,6 +2450,8 @@ export class GeminiWorker {
           return {
             status: 'NEED_HUMAN_AUTH',
             lifecycle: ctx.state,
+            tabId: geminiTab.id,
+            sessionKey: req.sessionKey,
             reason: poll.hasCaptcha
               ? '派工過程中偵測到驗證碼或人機驗證'
               : `派工過程中重導向至登入頁 (${poll.url})`,
@@ -1553,6 +2470,7 @@ export class GeminiWorker {
                 }
                 return false;
               })()`,
+              { signal },
             );
             stablePolls = 0;
             continue;
@@ -1560,6 +2478,8 @@ export class GeminiWorker {
           return {
             status: 'AWAITING_PLAN_CONFIRMATION',
             lifecycle: ctx.state,
+            tabId: geminiTab.id,
+            sessionKey: req.sessionKey,
             reason: 'Deep Research 已產生研究計畫，等待確認開始研究。',
             actionRequired: '請在隔離 Chrome 視窗點擊開始研究，完成後呼叫 gemini_export_current 收割結果；或傳入 autoConfirmResearchPlan: true。',
           };
@@ -1568,11 +2488,23 @@ export class GeminiWorker {
         const hasNewResponse =
           poll.responseCount > beforeCount ||
           (beforeCount === 0 && (poll.latestTextLen > 0 || poll.latestImageCount > 0));
+        const imagesPending = poll.imagesPending ?? 0;
 
-        if (hasNewResponse && !poll.isGenerating && (poll.latestTextLen > 0 || poll.latestImageCount > 0)) {
+        if (poll.settled === true && hasNewResponse && !poll.isGenerating && imagesPending === 0) {
+          completedPoll = true;
+          break;
+        }
+
+        if (
+          hasNewResponse &&
+          !poll.isGenerating &&
+          imagesPending === 0 &&
+          (poll.latestTextLen > 0 || poll.latestImageCount > 0)
+        ) {
           if (poll.latestTextLen === lastLen && poll.latestImageCount === lastImgCount) {
             stablePolls += 1;
             if (stablePolls >= 2) {
+              completedPoll = true;
               break;
             }
           } else {
@@ -1583,6 +2515,17 @@ export class GeminiWorker {
         } else {
           stablePolls = 0;
         }
+      }
+
+      if (!completedPoll) {
+        return {
+          status: 'ERROR',
+          lifecycle: ctx.state,
+          tabId: geminiTab.id,
+          sessionKey: req.sessionKey,
+          warnings,
+          error: `E_GENERATION_TIMEOUT: 等待 Gemini 回覆逾時（${timeoutMs}ms）。可使用 gemini_export_current 檢查分頁內容。`,
+        };
       }
 
       const extracted = await this.extractResponsePayload(session, 'latest');
@@ -1601,6 +2544,8 @@ export class GeminiWorker {
         return {
           status: 'ERROR',
           lifecycle: ctx.state,
+          tabId: geminiTab.id,
+          sessionKey: req.sessionKey,
           error: sanitizeStep.error,
         };
       }
@@ -1623,6 +2568,8 @@ export class GeminiWorker {
         return {
           status: 'BLOCKED',
           lifecycle: ctx.state,
+          tabId: geminiTab.id,
+          sessionKey: req.sessionKey,
           error: written.error,
           ruleErrors: written.ruleErrors,
         };
@@ -1642,33 +2589,65 @@ export class GeminiWorker {
       };
     } finally {
       this.busyTargetIds.delete(geminiTab.id);
-      await session.close();
+      tabLease.release();
+      if (session) {
+        await session.close();
+      }
     }
   }
 
   async askBatch(
     tasks: GeminiAskRequest[],
     maxConcurrency = 3,
+    opts: { signal?: AbortSignal; onProgress?: (info: GeminiProgressInfo) => void } = {},
   ): Promise<GeminiBatchResult> {
     const safeConcurrency = Math.max(1, Math.min(3, Math.floor(maxConcurrency || 1)));
     const results: GeminiAskResult[] = new Array(tasks.length);
+    const batchTag = `${process.pid}_${Date.now().toString(36)}`;
     let cursor = 0;
+    let completedCount = 0;
 
     const runWorker = async (): Promise<void> => {
       while (true) {
+        if (opts.signal?.aborted) return;
         const idx = cursor++;
         if (idx >= tasks.length) return;
         const task = tasks[idx];
-        const sessionKey = task.sessionKey ?? `batch_${idx + 1}`;
-        results[idx] = await this.ask({
-          ...task,
-          sessionKey,
-        });
+        const isEphemeralKey = !task.sessionKey;
+        const sessionKey = task.sessionKey ?? `batch_${batchTag}_${idx + 1}`;
+        try {
+          results[idx] = await this.ask({
+            ...task,
+            sessionKey,
+            signal: task.signal ?? opts.signal,
+          });
+        } finally {
+          completedCount += 1;
+          opts.onProgress?.({
+            progress: completedCount,
+            total: tasks.length,
+            message: `批次進度 ${completedCount}/${tasks.length}`,
+          });
+          if (isEphemeralKey && results[idx]?.tabId) {
+            const bound = this.sessionStore.get(sessionKey);
+            if (bound) this.sessionStore.unbindTarget(bound);
+          }
+        }
       }
     };
 
     const workerCount = Math.min(safeConcurrency, tasks.length);
     await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+
+    for (let i = 0; i < tasks.length; i += 1) {
+      if (!results[i]) {
+        results[i] = {
+          status: 'ERROR',
+          lifecycle: 'idle',
+          error: 'E_ABORTED: 批次任務已由呼叫端取消。',
+        };
+      }
+    }
 
     const succeeded = results.filter((r) => r.status === 'COMPLETED').length;
     const failed = results.length - succeeded;
@@ -1703,40 +2682,51 @@ export class GeminiWorker {
       };
     }
 
-    const markerCheck = verifySessionMarker(this.profileDir, this.policy);
-    if (!markerCheck.ok) {
+    if (!isIsolatedProfilePath(this.profileDir, this.policy.isolatedProfileDirName)) {
       return {
         status: 'BLOCKED',
         error: 'E_SHARED_CHROME_PROFILE',
-        reason: markerCheck.reason,
+        reason: 'profile path is not an isolated worker profile',
       };
     }
 
-    let targets: CdpTarget[];
-    try {
-      targets = await this.cdpClient.listTargets(5000);
-    } catch (err) {
+    const ep = await this.ensureEndpoint(false);
+    if (!ep.ok) {
+      if (ep.failure.status === 'OFFLINE') {
+        return { status: 'ERROR', error: `CHROME_OFFLINE: ${ep.failure.details}` };
+      }
+      return {
+        status: 'BLOCKED',
+        error: ep.failure.code,
+        reason: ep.failure.details,
+      };
+    }
+
+    const slotRes = await this.acquireTabSlot(ep.client, {
+      sessionKey: req.sessionKey,
+      allowCreate: false,
+      targetUrl: 'https://gemini.google.com/app',
+    });
+    if (!slotRes.ok) {
       return {
         status: 'ERROR',
-        error: `CHROME_OFFLINE: ${String(err)}`,
+        error: slotRes.kind === 'ERROR' ? slotRes.error : 'NO_GEMINI_TAB: 找不到已開啟的 gemini.google.com 分頁。',
       };
     }
 
-    const geminiTab = this.findGeminiTarget(targets, req.sessionKey);
-    if (!geminiTab || !geminiTab.webSocketDebuggerUrl) {
-      return {
-        status: 'ERROR',
-        error: 'NO_GEMINI_TAB: 找不到已開啟的 gemini.google.com 分頁。',
-      };
-    }
-
-    this.busyTargetIds.add(geminiTab.id);
-    const session = await this.cdpClient.connectTarget(
-      geminiTab.webSocketDebuggerUrl,
-      this.policy.allowedOrigins,
-      this.policy.timeoutsMs.cdp,
-    );
+    const { target: geminiTab, lease: tabLease } = slotRes.slot;
+    let session: CdpSessionLike | null = null;
     try {
+      if (!geminiTab.webSocketDebuggerUrl) {
+        return { status: 'ERROR', error: 'E_NO_CDP_WEBSOCKET_URL' };
+      }
+      session = await ep.client.connectTarget(
+        geminiTab.webSocketDebuggerUrl,
+        this.policy.allowedOrigins,
+        this.policy.timeoutsMs.cdp,
+      );
+      await this.prepareSession(session);
+
       const auth = await this.inspectPageAuth(session);
       if (
         isAuthChallengeUrl(auth.url, this.policy.authChallengeHosts) ||
@@ -1793,7 +2783,10 @@ export class GeminiWorker {
       };
     } finally {
       this.busyTargetIds.delete(geminiTab.id);
-      await session.close();
+      tabLease.release();
+      if (session) {
+        await session.close();
+      }
     }
   }
 }

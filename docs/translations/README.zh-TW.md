@@ -38,8 +38,8 @@
 > **瀏覽器控制在本機執行。提示詞和附件會送到 Google。** Node.js 透過本機迴路連接專用 Chrome 設定檔。操作分頁和輪詢回覆不需要額外的模型推理，主控代理和 Gemini 仍可能計入用量。詳見[使用準則](#使用準則)。
 
 - **零外部 npm 依賴。** 全程採用 **Node >= 24** 原生 TypeScript type-stripping、`globalThis.fetch`、`globalThis.WebSocket` 與 `node:test`，`dependencies` 與 `devDependencies` 皆為 `{}`（[package.json](../../package.json)）。
-- **獨立 Chrome 設定檔與路徑檢查。** 拒絕 Windows、macOS 和 Linux 上已知的 Chrome、Chromium、Edge 和 Brave 日常設定檔路徑（`E_SHARED_CHROME_PROFILE`），CDP 僅允許本機迴路連線，預設使用 `127.0.0.1`（`E_NON_LOOPBACK_CDP`），導航僅放行 `https://gemini.google.com`（`E_DISALLOWED_ORIGIN`），並攔截 `.env`、`.pem`、`.key`、`.ssh`、`.aws` 等憑證路徑與符號連結逃逸。
-- **確定性派工與檔案匯出。** 支援模型切換（`auto` / `fast` / `thinking` / `pro`，自動略過付費升級鎖定項）、對話／任務切換（`chat` / `task`）、本機檔案上傳（`attachPaths`）、同 Session 續聊防重複送出、多分頁平行派工（`gemini_ask_batch`，上限 3 併發）、GFM Markdown 轉換、離屏 `<canvas>` 擷取已註銷 `blob:` 原圖，以及自動點擊匯出下載 `.pptx`/`.pdf`。
+- **獨立 Chrome 設定檔、端點 GUID 身分綁定與桌面版 Gemini 零衝突。** 拒絕 Windows、macOS 和 Linux 上已知的 Chrome、Chromium、Edge、Brave 與 **桌面版 Gemini**（`%APPDATA%\gemini`、`%LOCALAPPDATA%\Google\Gemini`）設定檔路徑（`E_SHARED_CHROME_PROFILE`）；預設採用作業系統自動配發的臨時本機埠（`cdpPort: 0`）並以 `<profile>/DevToolsActivePort` 內隨機 browser GUID 做精確身分綁定（`E_CDP_IDENTITY_MISMATCH`），拒絕 Electron／桌面版除錯端點（`E_FOREIGN_CDP_ENDPOINT`），導航僅放行 `https://gemini.google.com`（`E_DISALLOWED_ORIGIN`），並攔截 `.env`、`.pem`、`.key`、`.ssh`、`.aws` 等憑證路徑與符號連結逃逸；啟動附帶反遮蔽／反節流旗標，且全程零 `Page.bringToFront`（改用 `Emulation.setFocusEmulationEnabled`），絕不搶奪前景焦點或觸發桌面版 Overlay 自動隱藏。
+- **確定性派工、跨行程協調與檔案匯出。** 跨行程 `FileLease` 分頁租約（含 fencing token 與死 PID 自動接管）、持久化 `SessionStore` 與原子 `HourlyRateLimiter` 讓多個 MCP 用戶端可同時安全共用同一隔離 Chrome；頁內 `MutationObserver` 事件驅動長輪詢、WS 斷線自動重連（絕不重送 prompt），以及併發可取消的 MCP Stdio（支援 `notifications/cancelled` 與 `notifications/progress` 心跳）。支援模型切換、對話／任務切換、本機檔案上傳、多分頁平行派工、GFM Markdown 轉換、離屏 `<canvas>` 擷取已註銷 `blob:` 原圖與 `.pptx`/`.pdf` 自動下載。
 - **防間接提示詞注入與人工驗證閘門。** 自動清除 `<script>`、`<iframe>`、控制字元與零寬／雙向字元，寫入 `trust_level: "untrusted_external_reference"` YAML Frontmatter 與 `[UNTRUSTED_GEMINI_WEB_OUTPUT]` 封套；遇登入頁或 CAPTCHA 強制暫停回傳 `NEED_HUMAN_AUTH`，絕不繞過驗證。
 
 > [!NOTE]
@@ -68,17 +68,17 @@
 僅需 **Node >= 24** 與 **Google Chrome**（免執行 `npm install`；僅在修改 `specs/worker_guard.alang` 時才需安裝 `alang` CLI）。
 
 ```bash
-# 1. 取得專案並執行全部 49 項測試（Z3 規格測試、本機 CDP/WS、Worker、平行批處理、MCP Stdio 與架構純淨度）
+# 1. 取得專案並執行全部 67 項測試（Z3 規格、跨行程協調／混沌測試、端點身分驗證、CDP/WS、Worker、併發 MCP Stdio 與架構純淨度）
 git clone https://github.com/Lin830326/gemini-cdp-chrome-mcp.git
 cd gemini-cdp-chrome-mcp
 npm test
 node src/cli.ts policy-check
 
-# 2. 啟動專屬隔離 Chrome（Windows PowerShell 或 macOS / Linux Bash）
-.\scripts\start-worker-chrome.ps1          # Windows
-# bash ./scripts/start-worker-chrome.sh    # macOS / Linux
+# 2. 啟動專屬隔離 Chrome（自動臨時埠 + DevToolsActivePort GUID + 反遮蔽旗標）
+node src/cli.ts launch                      # 跨平台（或 .\scripts\start-worker-chrome.ps1 / bash ./scripts/start-worker-chrome.sh）
 
-# 3. 在專用 Chrome 視窗親自登入 Google 帳戶。確認 health 顯示 READY 後再繼續。
+# 3. 在專用 Chrome 視窗親自登入 Google 帳戶。確認 doctor / health 顯示 READY 後再繼續。
+node src/cli.ts doctor
 node src/cli.ts health
 node src/cli.ts probe
 node src/cli.ts ask --prompt "請用繁體中文整理 Node.js 24 原生 TypeScript 注意事項" --out ./out
@@ -209,8 +209,8 @@ args = ["/path/to/gemini-cdp-chrome-mcp/src/mcp_server.ts"]
 | `npm run spec:check` | 以 `alang check --z3 --strict` 驗證 [`specs/worker_guard.alang`](../../specs/worker_guard.alang) |
 | `npm run spec:build` | 編譯規格至 [`generated/worker_guard.ts`](../../generated/worker_guard.ts) 與 [`generated/worker_guard.test.ts`](../../generated/worker_guard.test.ts) |
 | `npm run spec:cas:status` | 檢視 `.alang-cas` 內的 `worker_policy` Epoch 與 Merkle 完整性 |
-| `npm test` | 執行全部 7 份 `node:test` 套件（49 項測試：Z3 閘門、政策、淨化、本機 CDP/WS、Worker、平行批處理、MCP Stdio 與架構／隱私衛生檢查） |
-| `npm run cli` | 執行 `src/cli.ts`（`health`、`probe`、`policy-check`、`ask`、`batch`、`export`） |
+| `npm test` | 執行全部 9 份 `node:test` 套件（67 項測試：Z3 閘門、政策、淨化、跨行程協調／混沌測試、端點身分驗證、CDP/WS、Worker、併發 MCP Stdio 與架構／隱私衛生檢查） |
+| `npm run cli` | 執行 `src/cli.ts`（`launch`、`doctor`、`health`、`probe`、`policy-check`、`ask`、`batch`、`export`） |
 | `npm run mcp` | 啟動零依賴 JSON-RPC 2.0 Stdio MCP Server |
 
 - 安全政策與威脅模型：[`SECURITY.md`](../../SECURITY.md)

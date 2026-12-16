@@ -1,1 +1,2 @@
 {"index":0,"timestamp_unix_micro":1797311023848453,"kind":"memory_commit","module":"worker_guard","unit":"worker_policy","object_hash":"c67e124681936e22db9a945cd711af39709f0cee0e7f2b522db9578d8f43dad0","author":"owner"}
+{"index":1,"timestamp_unix_micro":1797408857959660,"kind":"memory_evolve","module":"worker_guard","unit":"worker_policy","object_hash":"eaa53092fb4c242ba461678c42b55db94799dfb0942e6dadce3509576a54a495","author":"owner","detail":"worker_policy:EQUIVALENT_NOOP"}

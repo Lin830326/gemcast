@@ -5,81 +5,87 @@ import * as mod from "./worker_guard.ts";
 
 // ---------- dispatch_guard ----------
 test("dispatch_guard：Z3 見證輸入通過驗證", () => {
-  const res = mod.check_dispatch_guard({"attach_count":0,"hourly_count":0,"is_allowed_origin":true,"is_confidential_path":false,"is_isolated_profile":true,"is_loopback":true,"max_attach_mb":0,"prompt_len":1});
+  const res = mod.check_dispatch_guard({"attach_count":0,"hourly_count":0,"is_allowed_origin":true,"is_confidential_path":false,"is_endpoint_verified":true,"is_isolated_profile":true,"is_loopback":true,"max_attach_mb":0,"prompt_len":1});
   assert.equal(res.ok, true, JSON.stringify(res));
 });
 
 test("dispatch_guard：Z3 反例觸發錯誤碼 E_ATTACHMENT_TOO_LARGE", () => {
-  const res = mod.check_dispatch_guard({"attach_count":5,"hourly_count":0,"is_allowed_origin":true,"is_confidential_path":false,"is_isolated_profile":true,"is_loopback":true,"max_attach_mb":11,"prompt_len":1});
+  const res = mod.check_dispatch_guard({"attach_count":5,"hourly_count":0,"is_allowed_origin":true,"is_confidential_path":false,"is_endpoint_verified":true,"is_isolated_profile":true,"is_loopback":true,"max_attach_mb":11,"prompt_len":1});
   assert.equal(res.ok, false);
   assert.ok(res.errors.includes("E_ATTACHMENT_TOO_LARGE"), JSON.stringify(res));
 });
 
+test("dispatch_guard：Z3 反例觸發錯誤碼 E_CDP_IDENTITY_MISMATCH", () => {
+  const res = mod.check_dispatch_guard({"attach_count":0,"hourly_count":0,"is_allowed_origin":true,"is_confidential_path":false,"is_endpoint_verified":false,"is_isolated_profile":true,"is_loopback":true,"max_attach_mb":0,"prompt_len":1});
+  assert.equal(res.ok, false);
+  assert.ok(res.errors.includes("E_CDP_IDENTITY_MISMATCH"), JSON.stringify(res));
+});
+
 test("dispatch_guard：Z3 反例觸發錯誤碼 E_CONFIDENTIAL_WORKSPACE", () => {
-  const res = mod.check_dispatch_guard({"attach_count":0,"hourly_count":0,"is_allowed_origin":true,"is_confidential_path":true,"is_isolated_profile":true,"is_loopback":true,"max_attach_mb":0,"prompt_len":1});
+  const res = mod.check_dispatch_guard({"attach_count":0,"hourly_count":0,"is_allowed_origin":true,"is_confidential_path":true,"is_endpoint_verified":true,"is_isolated_profile":true,"is_loopback":true,"max_attach_mb":0,"prompt_len":1});
   assert.equal(res.ok, false);
   assert.ok(res.errors.includes("E_CONFIDENTIAL_WORKSPACE"), JSON.stringify(res));
 });
 
 test("dispatch_guard：Z3 反例觸發錯誤碼 E_DISALLOWED_ORIGIN", () => {
-  const res = mod.check_dispatch_guard({"attach_count":0,"hourly_count":0,"is_allowed_origin":false,"is_confidential_path":false,"is_isolated_profile":true,"is_loopback":true,"max_attach_mb":0,"prompt_len":1});
+  const res = mod.check_dispatch_guard({"attach_count":0,"hourly_count":0,"is_allowed_origin":false,"is_confidential_path":false,"is_endpoint_verified":true,"is_isolated_profile":true,"is_loopback":true,"max_attach_mb":0,"prompt_len":1});
   assert.equal(res.ok, false);
   assert.ok(res.errors.includes("E_DISALLOWED_ORIGIN"), JSON.stringify(res));
 });
 
 test("dispatch_guard：Z3 反例觸發錯誤碼 E_HOURLY_RATE_LIMIT", () => {
-  const res = mod.check_dispatch_guard({"attach_count":5,"hourly_count":30,"is_allowed_origin":true,"is_confidential_path":false,"is_isolated_profile":true,"is_loopback":true,"max_attach_mb":10,"prompt_len":1});
+  const res = mod.check_dispatch_guard({"attach_count":5,"hourly_count":30,"is_allowed_origin":true,"is_confidential_path":false,"is_endpoint_verified":true,"is_isolated_profile":true,"is_loopback":true,"max_attach_mb":10,"prompt_len":1});
   assert.equal(res.ok, false);
   assert.ok(res.errors.includes("E_HOURLY_RATE_LIMIT"), JSON.stringify(res));
 });
 
 test("dispatch_guard：Z3 反例觸發錯誤碼 E_NON_LOOPBACK_CDP", () => {
-  const res = mod.check_dispatch_guard({"attach_count":0,"hourly_count":0,"is_allowed_origin":true,"is_confidential_path":false,"is_isolated_profile":true,"is_loopback":false,"max_attach_mb":0,"prompt_len":1});
+  const res = mod.check_dispatch_guard({"attach_count":0,"hourly_count":0,"is_allowed_origin":true,"is_confidential_path":false,"is_endpoint_verified":true,"is_isolated_profile":true,"is_loopback":false,"max_attach_mb":0,"prompt_len":1});
   assert.equal(res.ok, false);
   assert.ok(res.errors.includes("E_NON_LOOPBACK_CDP"), JSON.stringify(res));
 });
 
 test("dispatch_guard：Z3 反例觸發錯誤碼 E_PROMPT_LEN_OUT_OF_RANGE", () => {
-  const res = mod.check_dispatch_guard({"attach_count":0,"hourly_count":0,"is_allowed_origin":true,"is_confidential_path":false,"is_isolated_profile":true,"is_loopback":true,"max_attach_mb":0,"prompt_len":0});
+  const res = mod.check_dispatch_guard({"attach_count":0,"hourly_count":0,"is_allowed_origin":true,"is_confidential_path":false,"is_endpoint_verified":true,"is_isolated_profile":true,"is_loopback":true,"max_attach_mb":0,"prompt_len":0});
   assert.equal(res.ok, false);
   assert.ok(res.errors.includes("E_PROMPT_LEN_OUT_OF_RANGE"), JSON.stringify(res));
 });
 
 test("dispatch_guard：Z3 反例觸發錯誤碼 E_SHARED_CHROME_PROFILE", () => {
-  const res = mod.check_dispatch_guard({"attach_count":0,"hourly_count":0,"is_allowed_origin":true,"is_confidential_path":false,"is_isolated_profile":false,"is_loopback":true,"max_attach_mb":0,"prompt_len":1});
+  const res = mod.check_dispatch_guard({"attach_count":0,"hourly_count":0,"is_allowed_origin":true,"is_confidential_path":false,"is_endpoint_verified":true,"is_isolated_profile":false,"is_loopback":true,"max_attach_mb":0,"prompt_len":1});
   assert.equal(res.ok, false);
   assert.ok(res.errors.includes("E_SHARED_CHROME_PROFILE"), JSON.stringify(res));
 });
 
 test("dispatch_guard：Z3 反例觸發錯誤碼 E_TOO_MANY_ATTACHMENTS", () => {
-  const res = mod.check_dispatch_guard({"attach_count":6,"hourly_count":0,"is_allowed_origin":true,"is_confidential_path":false,"is_isolated_profile":true,"is_loopback":true,"max_attach_mb":0,"prompt_len":1});
+  const res = mod.check_dispatch_guard({"attach_count":6,"hourly_count":0,"is_allowed_origin":true,"is_confidential_path":false,"is_endpoint_verified":true,"is_isolated_profile":true,"is_loopback":true,"max_attach_mb":0,"prompt_len":1});
   assert.equal(res.ok, false);
   assert.ok(res.errors.includes("E_TOO_MANY_ATTACHMENTS"), JSON.stringify(res));
 });
 
 test("dispatch_guard：型別邊界攔截 prompt_len:out_of_range", () => {
-  const bad = { ...{"attach_count":0,"hourly_count":0,"is_allowed_origin":true,"is_confidential_path":false,"is_isolated_profile":true,"is_loopback":true,"max_attach_mb":0,"prompt_len":1}, prompt_len: 100001 };
+  const bad = { ...{"attach_count":0,"hourly_count":0,"is_allowed_origin":true,"is_confidential_path":false,"is_endpoint_verified":true,"is_isolated_profile":true,"is_loopback":true,"max_attach_mb":0,"prompt_len":1}, prompt_len: 100001 };
   const res = mod.check_dispatch_guard(bad);
   assert.equal(res.ok, false);
   assert.ok(res.errors.includes("prompt_len:out_of_range"), JSON.stringify(res));
 });
 
 test("dispatch_guard：型別邊界攔截 attach_count:out_of_range", () => {
-  const bad = { ...{"attach_count":0,"hourly_count":0,"is_allowed_origin":true,"is_confidential_path":false,"is_isolated_profile":true,"is_loopback":true,"max_attach_mb":0,"prompt_len":1}, attach_count: 21 };
+  const bad = { ...{"attach_count":0,"hourly_count":0,"is_allowed_origin":true,"is_confidential_path":false,"is_endpoint_verified":true,"is_isolated_profile":true,"is_loopback":true,"max_attach_mb":0,"prompt_len":1}, attach_count: 21 };
   const res = mod.check_dispatch_guard(bad);
   assert.equal(res.ok, false);
   assert.ok(res.errors.includes("attach_count:out_of_range"), JSON.stringify(res));
 });
 
 test("dispatch_guard：型別邊界攔截 max_attach_mb:out_of_range", () => {
-  const bad = { ...{"attach_count":0,"hourly_count":0,"is_allowed_origin":true,"is_confidential_path":false,"is_isolated_profile":true,"is_loopback":true,"max_attach_mb":0,"prompt_len":1}, max_attach_mb: 201 };
+  const bad = { ...{"attach_count":0,"hourly_count":0,"is_allowed_origin":true,"is_confidential_path":false,"is_endpoint_verified":true,"is_isolated_profile":true,"is_loopback":true,"max_attach_mb":0,"prompt_len":1}, max_attach_mb: 201 };
   const res = mod.check_dispatch_guard(bad);
   assert.equal(res.ok, false);
   assert.ok(res.errors.includes("max_attach_mb:out_of_range"), JSON.stringify(res));
 });
 
 test("dispatch_guard：型別邊界攔截 hourly_count:out_of_range", () => {
-  const bad = { ...{"attach_count":0,"hourly_count":0,"is_allowed_origin":true,"is_confidential_path":false,"is_isolated_profile":true,"is_loopback":true,"max_attach_mb":0,"prompt_len":1}, hourly_count: 1001 };
+  const bad = { ...{"attach_count":0,"hourly_count":0,"is_allowed_origin":true,"is_confidential_path":false,"is_endpoint_verified":true,"is_isolated_profile":true,"is_loopback":true,"max_attach_mb":0,"prompt_len":1}, hourly_count: 1001 };
   const res = mod.check_dispatch_guard(bad);
   assert.equal(res.ok, false);
   assert.ok(res.errors.includes("hourly_count:out_of_range"), JSON.stringify(res));
@@ -120,7 +126,7 @@ test("output_guard：型別邊界攔截 out_bytes:out_of_range", () => {
 test("worker_lifecycle：合法路徑從 idle 走到終點", () => {
   let ctx = mod.create_worker_lifecycle();
   {
-    const r = mod.step_worker_lifecycle(ctx, "precheck", {"dispatch_guard":{"attach_count":0,"hourly_count":0,"is_allowed_origin":true,"is_confidential_path":false,"is_isolated_profile":true,"is_loopback":true,"max_attach_mb":0,"prompt_len":1}});
+    const r = mod.step_worker_lifecycle(ctx, "precheck", {"dispatch_guard":{"attach_count":0,"hourly_count":0,"is_allowed_origin":true,"is_confidential_path":false,"is_endpoint_verified":true,"is_isolated_profile":true,"is_loopback":true,"max_attach_mb":0,"prompt_len":1}});
     assert.equal(r.ok, true, JSON.stringify(r));
     ctx = r.ctx;
   }

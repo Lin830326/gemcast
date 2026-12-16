@@ -6,6 +6,7 @@ import {
   check_worker_policy,
   type WorkerPolicyInput,
 } from '../generated/worker_guard.ts';
+import { withFileMutexSync, writeFileAtomic } from './coordination.ts';
 
 export interface WorkerTimeouts {
   chat: number;
@@ -16,6 +17,7 @@ export interface WorkerTimeouts {
 
 export interface WorkerPolicyConfig {
   cdpHost: string;
+  /** 0 = ephemeral port chosen by the OS and discovered via DevToolsActivePort (recommended). */
   cdpPort: number;
   isolatedProfileDirName: string;
   sessionMarkerFile: string;
@@ -29,6 +31,14 @@ export interface WorkerPolicyConfig {
   defaultOutDir: string;
   stateDir: string;
   timeoutsMs: WorkerTimeouts;
+  /** Launch the isolated Chrome automatically when it is offline (default true). */
+  autoLaunch?: boolean;
+  /** Optional explicit Chrome/Chromium binary. */
+  chromePath?: string;
+  /** Upper bound of Gemini tabs the worker may open (default 4). */
+  maxTabs?: number;
+  /** How long a request waits for a busy tab / free slot (default 180000 ms). */
+  slotWaitMs?: number;
 }
 
 export interface SessionMarker {
@@ -36,6 +46,9 @@ export interface SessionMarker {
   profileDir: string;
   startedAt: string;
   marker: string;
+  requestedPort?: number;
+  browserWsPath?: string;
+  pid?: number;
 }
 
 export interface IsolatedChromeCheckResult {
@@ -74,6 +87,11 @@ const DEFAULT_BROWSER_PROFILE_PATTERNS = [
   '\\.config\\chromium\\',
   '\\.config\\microsoft-edge\\',
   '\\.config\\bravesoftware\\brave-browser\\',
+  // Desktop Gemini (Electron) user data / install dirs: never share them with the worker.
+  '\\appdata\\roaming\\gemini\\',
+  '\\appdata\\local\\google\\gemini\\',
+  '\\library\\application support\\gemini\\',
+  '\\.config\\gemini\\',
 ];
 
 const SYSTEM_ROOT_PATTERNS = [
@@ -258,7 +276,7 @@ export function verifySessionMarker(
 
   let parsed: SessionMarker;
   try {
-    parsed = JSON.parse(fs.readFileSync(markerPath, 'utf8')) as SessionMarker;
+    parsed = JSON.parse(fs.readFileSync(markerPath, 'utf8').replace(/^\uFEFF/, '')) as SessionMarker;
   } catch (err) {
     return {
       ok: false,
@@ -275,7 +293,7 @@ export function verifySessionMarker(
     };
   }
 
-  if (parsed.port !== policy.cdpPort) {
+  if (policy.cdpPort !== 0 && parsed.port !== policy.cdpPort) {
     return {
       ok: false,
       reason: `E_SHARED_CHROME_PROFILE: marker port ${parsed.port} does not match policy port ${policy.cdpPort}`,
@@ -294,7 +312,7 @@ export function verifySessionMarker(
   }
 
   const activePortPath = path.join(canonicalProfile, 'DevToolsActivePort');
-  if (fs.existsSync(activePortPath)) {
+  if (policy.cdpPort !== 0 && fs.existsSync(activePortPath)) {
     const firstLine = fs.readFileSync(activePortPath, 'utf8').split(/\r?\n/)[0]?.trim();
     if (firstLine && firstLine !== String(policy.cdpPort)) {
       return {
@@ -472,6 +490,13 @@ export function loadPolicy(configPath?: string): WorkerPolicyConfig {
     throw new Error(`E_NON_LOOPBACK_CDP: policy cdpHost must be loopback (got ${raw.cdpHost})`);
   }
 
+  if (!Number.isInteger(raw.cdpPort) || raw.cdpPort < 0 || raw.cdpPort > 65535) {
+    throw new Error(`E_POLICY_INVALID_PORT: cdpPort must be 0 (auto) or 1..65535 (got ${raw.cdpPort})`);
+  }
+  if (raw.maxTabs !== undefined && (!Number.isInteger(raw.maxTabs) || raw.maxTabs < 1 || raw.maxTabs > 8)) {
+    throw new Error(`E_POLICY_INVALID_MAX_TABS: maxTabs must be 1..8 (got ${raw.maxTabs})`);
+  }
+
   if (!Array.isArray(raw.allowedOrigins) || raw.allowedOrigins.length === 0) {
     throw new Error('E_DISALLOWED_ORIGIN: policy allowedOrigins must be non-empty');
   }
@@ -491,10 +516,12 @@ interface RateLimitFile {
 
 export class HourlyRateLimiter {
   private readonly filePath: string;
+  private readonly lockPath: string;
   private readonly windowMs: number;
 
   constructor(stateDir: string, windowMs = 3_600_000) {
     this.filePath = path.join(path.resolve(stateDir), 'rate_limit.json');
+    this.lockPath = path.join(path.resolve(stateDir), 'locks', 'rate_limit.mutex');
     this.windowMs = windowMs;
   }
 
@@ -518,9 +545,7 @@ export class HourlyRateLimiter {
   private writeTimestamps(timestamps: number[]): void {
     const dir = path.dirname(this.filePath);
     fs.mkdirSync(dir, { recursive: true });
-    const tmpPath = `${this.filePath}.${process.pid}.${Date.now()}.tmp`;
-    fs.writeFileSync(tmpPath, JSON.stringify({ timestamps }, null, 2), 'utf8');
-    fs.renameSync(tmpPath, this.filePath);
+    writeFileAtomic(this.filePath, JSON.stringify({ timestamps }, null, 2));
   }
 
   countRecent(nowMs = Date.now()): number {
@@ -532,9 +557,27 @@ export class HourlyRateLimiter {
   }
 
   recordDispatch(nowMs = Date.now()): number {
-    const recent = this.readTimestamps(nowMs);
-    recent.push(nowMs);
-    this.writeTimestamps(recent);
-    return recent.length;
+    return withFileMutexSync(this.lockPath, () => {
+      const recent = this.readTimestamps(nowMs);
+      recent.push(nowMs);
+      this.writeTimestamps(recent);
+      return recent.length;
+    });
+  }
+
+  /**
+   * Atomic check-and-record across ALL processes sharing this state dir.
+   * Prevents lost updates and over-dispatch when several MCP servers race.
+   */
+  tryRecordDispatch(maxHourly: number, nowMs = Date.now()): { ok: boolean; count: number } {
+    return withFileMutexSync(this.lockPath, () => {
+      const recent = this.readTimestamps(nowMs);
+      if (recent.length >= maxHourly) {
+        return { ok: false, count: recent.length };
+      }
+      recent.push(nowMs);
+      this.writeTimestamps(recent);
+      return { ok: true, count: recent.length };
+    });
   }
 }

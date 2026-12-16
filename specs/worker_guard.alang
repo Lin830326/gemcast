@@ -25,6 +25,7 @@
   (inputs
     (is_loopback bool)
     (is_isolated_profile bool)
+    (is_endpoint_verified bool)
     (is_allowed_origin bool)
     (is_confidential_path bool)
     (prompt_len (int 0 100000))
@@ -33,6 +34,7 @@
     (hourly_count (int 0 1000)))
   (require is_loopback "E_NON_LOOPBACK_CDP" (note "CDP 僅允許 127.0.0.1 本機連線"))
   (require is_isolated_profile "E_SHARED_CHROME_PROFILE" (note "禁止連線日常 Chrome Profile"))
+  (require is_endpoint_verified "E_CDP_IDENTITY_MISMATCH" (note "CDP 端點 browser GUID 必須與隔離 Profile 綁定且不得為 Electron／外來除錯端點"))
   (require is_allowed_origin "E_DISALLOWED_ORIGIN" (note "僅允許 gemini.google.com 白名單網域"))
   (require (not is_confidential_path) "E_CONFIDENTIAL_WORKSPACE" (note "禁止從機密工作區或黑名單路徑外送資料"))
   (require (and (>= prompt_len 1) (<= prompt_len 32000)) "E_PROMPT_LEN_OUT_OF_RANGE")

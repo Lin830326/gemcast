@@ -20,14 +20,16 @@ export interface CdpSessionLike {
     method: string,
     params?: Record<string, unknown>,
     timeoutMs?: number,
+    signal?: AbortSignal,
   ): Promise<T>;
   evaluate<T = unknown>(
     expression: string,
-    opts?: { awaitPromise?: boolean; timeoutMs?: number },
+    opts?: { awaitPromise?: boolean; timeoutMs?: number; signal?: AbortSignal },
   ): Promise<T>;
   navigate(url: string, timeoutMs?: number): Promise<void>;
   setFileInputFiles(selector: string, files: string[]): Promise<void>;
   insertText(text: string): Promise<void>;
+  isOpen?: () => boolean;
   close(): Promise<void>;
 }
 
@@ -110,6 +112,19 @@ export class CdpSession implements CdpSessionLike {
         this.pending.delete(id);
       }
     });
+
+    this.ws.addEventListener('error', () => {
+      this.closed = true;
+      for (const [id, entry] of this.pending.entries()) {
+        clearTimeout(entry.timer);
+        entry.reject(new Error('CDP WebSocket error before response'));
+        this.pending.delete(id);
+      }
+    });
+  }
+
+  isOpen(): boolean {
+    return !this.closed && this.ws.readyState === WebSocket.OPEN;
   }
 
   on(method: string, handler: (params: unknown) => void): () => void {
@@ -128,7 +143,11 @@ export class CdpSession implements CdpSessionLike {
     method: string,
     params?: Record<string, unknown>,
     timeoutMs = this.defaultTimeoutMs,
+    signal?: AbortSignal,
   ): Promise<T> {
+    if (signal?.aborted) {
+      return Promise.reject(new Error('E_ABORTED: CDP request cancelled'));
+    }
     if (this.closed || this.ws.readyState !== WebSocket.OPEN) {
       return Promise.reject(new Error('CDP WebSocket is not open'));
     }
@@ -136,20 +155,42 @@ export class CdpSession implements CdpSessionLike {
     const payload = JSON.stringify({ id, method, params: params ?? {} });
 
     return new Promise<T>((resolve, reject) => {
+      const onAbort = (): void => {
+        const entry = this.pending.get(id);
+        if (!entry) return;
+        this.pending.delete(id);
+        clearTimeout(entry.timer);
+        reject(new Error('E_ABORTED: CDP request cancelled'));
+      };
+
+      const cleanup = (): void => {
+        signal?.removeEventListener('abort', onAbort);
+      };
+
       const timer = setTimeout(() => {
+        cleanup();
         this.pending.delete(id);
         reject(new Error(`CDP timeout after ${timeoutMs}ms for ${method}`));
       }, timeoutMs);
 
       this.pending.set(id, {
-        resolve: (value) => resolve(value as T),
-        reject,
+        resolve: (value) => {
+          cleanup();
+          resolve(value as T);
+        },
+        reject: (err) => {
+          cleanup();
+          reject(err);
+        },
         timer,
       });
+
+      signal?.addEventListener('abort', onAbort, { once: true });
 
       try {
         this.ws.send(payload);
       } catch (err) {
+        cleanup();
         clearTimeout(timer);
         this.pending.delete(id);
         reject(err instanceof Error ? err : new Error(String(err)));
@@ -159,7 +200,7 @@ export class CdpSession implements CdpSessionLike {
 
   async evaluate<T = unknown>(
     expression: string,
-    opts?: { awaitPromise?: boolean; timeoutMs?: number },
+    opts?: { awaitPromise?: boolean; timeoutMs?: number; signal?: AbortSignal },
   ): Promise<T> {
     const res = await this.send<{
       result?: { value?: T; description?: string };
@@ -173,6 +214,7 @@ export class CdpSession implements CdpSessionLike {
         userGesture: true,
       },
       opts?.timeoutMs ?? this.defaultTimeoutMs,
+      opts?.signal,
     );
 
     if (res.exceptionDetails) {
@@ -304,6 +346,19 @@ export class CdpClient implements CdpClientLike {
     if (!isAllowedOrigin(url, allowedOrigins)) {
       throw new Error(`E_DISALLOWED_ORIGIN: newTab blocked for ${url}`);
     }
+
+    // Preferred: browser-level Target.createTarget in a NEW BACKGROUND WINDOW.
+    //  - background:true  => never activates the window (no OS focus steal, so Desktop
+    //    Gemini's blur-autohide overlay and the user's foreground app are untouched).
+    //  - newWindow:true   => the tab is the active tab of its own window, so it is not
+    //    "hidden" like a background tab and keeps rendering (with anti-occlusion flags).
+    try {
+      const created = await this.createBackgroundTarget(url, allowedOrigins, Math.max(timeoutMs, 5_000));
+      if (created) return created;
+    } catch {
+      // fall back to the legacy HTTP endpoint below
+    }
+
     const endpoint = `${this.baseUrl()}/json/new?${encodeURIComponent(url)}`;
     let res = await fetch(endpoint, {
       method: 'PUT',
@@ -319,6 +374,45 @@ export class CdpClient implements CdpClientLike {
       throw new Error(`CDP /json/new HTTP ${res.status}`);
     }
     return (await res.json()) as CdpTarget;
+  }
+
+  private async createBackgroundTarget(
+    url: string,
+    allowedOrigins: string[],
+    timeoutMs: number,
+  ): Promise<CdpTarget | null> {
+    const ver = await this.getVersion(timeoutMs);
+    if (!ver.webSocketDebuggerUrl) return null;
+    const browser = await this.connectTarget(ver.webSocketDebuggerUrl, allowedOrigins, timeoutMs);
+    let targetId: string | undefined;
+    try {
+      try {
+        const res = await browser.send<{ targetId?: string }>(
+          'Target.createTarget',
+          { url, newWindow: true, background: true },
+          timeoutMs,
+        );
+        targetId = res.targetId;
+      } catch {
+        const res = await browser.send<{ targetId?: string }>(
+          'Target.createTarget',
+          { url, background: true },
+          timeoutMs,
+        );
+        targetId = res.targetId;
+      }
+    } finally {
+      await browser.close();
+    }
+    if (!targetId) return null;
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const targets = await this.listTargets(timeoutMs);
+      const found = targets.find((t) => t.id === targetId);
+      if (found?.webSocketDebuggerUrl) return found;
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    return null;
   }
 
   connectTarget(

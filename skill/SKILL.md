@@ -22,8 +22,9 @@ description: 透過本機零依賴、A-Lang Z3 安全閘門把關的隔離 Chrom
 
 ## 2. 標準派工 SOP
 
-1. **先做健康檢查**：呼叫 MCP 工具 `gemini_health`（或 CLI `node <path-to-gemini-cdp-chrome-mcp>/src/cli.ts health`）。
-   - 若回傳 `CHROME_OFFLINE` 或 `NOT_ISOLATED`：請使用者執行 `<path-to-gemini-cdp-chrome-mcp>/scripts/start-worker-chrome.ps1`（Windows）或 `<path-to-gemini-cdp-chrome-mcp>/scripts/start-worker-chrome.sh`（macOS / Linux）。
+1. **先做健康檢查**：呼叫 MCP 工具 `gemini_health`（或 CLI `node <path-to-gemini-cdp-chrome-mcp>/src/cli.ts doctor` / `health`）。
+   - 若回傳 `CHROME_OFFLINE`：可傳 `autoLaunch: true` 或執行 `node <path-to-gemini-cdp-chrome-mcp>/src/cli.ts launch`（亦支援 `<path-to-gemini-cdp-chrome-mcp>/scripts/start-worker-chrome.ps1` / `.sh`）；預設採用臨時本機埠＋`DevToolsActivePort` browser GUID 綁定＋反遮蔽旗標，不會與桌面版 Gemini 或 9222 埠衝突。
+   - 若回傳 `IDENTITY_MISMATCH` 或 `NOT_ISOLATED`：代表埠號被外來瀏覽器佔用或為舊版未綁定 GUID 的隔離 Chrome；請關閉舊隔離 Chrome 視窗後重新執行 `node <path-to-gemini-cdp-chrome-mcp>/src/cli.ts launch`。
    - 若回傳 `NEED_HUMAN_AUTH`：**立刻停止並請使用者在隔離 Chrome 視窗手動完成登入或驗證**，絕不嘗試繞過。
 2. **派發任務與自動路由**：呼叫 `gemini_ask` 時，依任務性質自動決定參數（不需等使用者指定）：
    - 明確傳入 `workspacePath`（讓 A-Lang 檢查資安敏感路徑與憑證檔案）與 `outDir`。
