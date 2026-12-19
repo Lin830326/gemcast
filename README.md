@@ -217,3 +217,14 @@ args = ["/path/to/gemini-cdp-chrome-mcp/src/mcp_server.ts"]
 - Contributing & Selector Calibration Guide: [`CONTRIBUTING.md`](CONTRIBUTING.md)
 - Agent Skill guidance: [`skill/SKILL.md`](skill/SKILL.md)
 - Languages: [English](README.md) | [繁體中文](docs/translations/README.zh-TW.md)
+
+---
+
+## Ecosystem
+
+Part of the **A-Lang Ω** deterministic AI engineering toolchain led by **[State-Loop](https://github.com/Lin830326/state-loop)**:
+
+- **[State-Loop](https://github.com/Lin830326/state-loop)** — Flagship zero-dependency Node.js >= 24 `State over Action` + `Dual-Loop` governance kernel (`0.0% ASR`, `0-token` crystallization, `1s` rollback).
+- **[A-Lang Ω](https://github.com/Lin830326/alang)** — Formal Z3 policy language (`.alang`) compiling [`specs/worker_guard.alang`](specs/worker_guard.alang) into deterministic TypeScript guards with zero runtime Z3 calls.
+- **[Phycord](https://github.com/Lin830326/phycord)** — Zero-trust Go MCP guardrail with Ed25519 approval gates for high-stakes multi-window workflows.
+- **[ui-geometry-audit](https://github.com/Lin830326/ui-geometry-audit)** — Screenshot-free headless Chrome/Edge DOM geometry, occlusion & adversarial functional auditor.

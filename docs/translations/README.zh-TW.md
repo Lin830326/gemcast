@@ -217,3 +217,14 @@ args = ["/path/to/gemini-cdp-chrome-mcp/src/mcp_server.ts"]
 - 貢獻與 Selector 校正指南：[`CONTRIBUTING.md`](../../CONTRIBUTING.md)
 - Agent Skill 指引：[`skill/SKILL.md`](../../skill/SKILL.md)
 - 語言版本：[English](../../README.md) | [繁體中文](README.zh-TW.md)
+
+---
+
+## 生態系工具矩陣
+
+屬於由 **[State-Loop](https://github.com/Lin830326/state-loop)** 領銜的 **A-Lang Ω** 確定性 AI 工程工具鏈：
+
+- **[State-Loop](https://github.com/Lin830326/state-loop)** — 主力零依賴 Node.js >= 24 `State over Action` + `Dual-Loop` 治理核心（`0.0% ASR`、`0-token` 結晶快取、`1 秒`回滾）。
+- **[A-Lang Ω](https://github.com/Lin830326/alang)** — Z3 形式驗證策略語言（`.alang`），將 [`specs/worker_guard.alang`](../../specs/worker_guard.alang) 編譯為零執行期 Z3 呼叫的確定性 TypeScript 守衛。
+- **[Phycord](https://github.com/Lin830326/phycord)** — 零信任 Go MCP 治理閘門，為高風險跨視窗流程提供 Ed25519 簽章核准機制。
+- **[ui-geometry-audit](https://github.com/Lin830326/ui-geometry-audit)** — 無截圖零依賴 Chrome/Edge UI 幾何、遮擋與對抗式功能稽核工具。
