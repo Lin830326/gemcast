@@ -44,6 +44,10 @@
 
 ## Unleash your quota: what gemcast actually does for you
 
+<p align="center">
+  <img src="docs/demo/gemcast-impact.svg" width="100%" alt="Gemcast measured impact charts: 0 browser tokens, -69.1% to -91% review context compression, 3x parallel wall-clock speedup in 1 Chrome window, and 42.2K chars offloaded unlocking 4 real HIGH bug fixes."/>
+</p>
+
 Most developers burn half their **Antigravity, Claude Code, Codex, or Cursor** quota and context window on things an IDE agent shouldn't be spending its budget on: long architecture specs, multi-angle security reviews, documentation drafts, and diagram generation.
 
 **gemcast** pairs your local coding agent with your existing **Gemini Web** interface over a deterministic, zero-dependency Chrome CDP bridge — so each side does what it's best at:

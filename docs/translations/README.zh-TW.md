@@ -44,6 +44,10 @@
 
 ## 解放你的用量：裝完之後實際能幹嘛？
 
+<p align="center">
+  <img src="../../docs/demo/gemcast-impact.svg" width="100%" alt="Gemcast 實測效益圖表：瀏覽器控制 0 Token、審查上下文壓縮 -69.1% 至 -91%、單一視窗 3 路平行約 3 倍加速，以及卸載 42.2K 字元並抓出修復 4 個真實 HIGH 漏洞。"/>
+</p>
+
 多數開發者有一半的 **Antigravity、Claude Code、Codex 或 Cursor** 額度與上下文視窗，都耗在「其實不需要 IDE Agent 親自硬扛」的工作上：萬字系統設計、多角度資安紅隊審查、長篇 README 文件、以及系統架構圖繪製。
 
 **gemcast** 透過零依賴、確定性的本機 Chrome CDP 橋接器，把你的主力 Coding Agent 與既有的 **網頁版 Gemini** 組成雙核混編戰隊，讓兩邊各自發揮最強戰力：
