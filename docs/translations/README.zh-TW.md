@@ -14,6 +14,7 @@
 </p>
 
 <p>
+  <a href="https://github.com/Lin830326/gemini-cdp-chrome-mcp/releases/latest"><img src="https://img.shields.io/github/v/release/Lin830326/gemini-cdp-chrome-mcp?color=0b7285" alt="Latest Release"/></a>
   <a href="../../package.json"><img src="https://img.shields.io/badge/Node-%3E%3D24-339933?logo=node.js&logoColor=white" alt="Node >= 24"/></a>
   <a href="../../package.json"><img src="https://img.shields.io/badge/Deps-0%20npm-0b7285" alt="Zero npm Dependencies"/></a>
   <a href="../../src/mcp_server.ts"><img src="https://img.shields.io/badge/Transport-MCP%20Stdio%20%2B%20CLI-blue" alt="Transport: MCP Stdio + CLI"/></a>
@@ -33,6 +34,10 @@
 ---
 
 **gemini-cdp-chrome-mcp** 讓 Antigravity、Claude Code、Codex CLI、Cursor 和 Gemini CLI 等工具透過 MCP，把調研、撰稿、生圖或簡報製作交給網頁版 Gemini。也可以直接使用 CLI。
+
+**把這段指令直接貼給你的 Coding Agent**（Claude Code、Cursor、Codex、Antigravity、Gemini CLI）：
+
+> Clone `https://github.com/Lin830326/gemini-cdp-chrome-mcp`，執行 `npm test`（67 項測試，Node >= 24 零依賴）與 `node src/cli.ts policy-check`，接著將 `src/mcp_server.ts` 掛載為 stdio MCP Server 並呼叫 `gemini_health` 驗證隔離 Chrome 設定檔。
 
 > [!IMPORTANT]
 > **瀏覽器控制在本機執行。提示詞和附件會送到 Google。** Node.js 透過本機迴路連接專用 Chrome 設定檔。操作分頁和輪詢回覆不需要額外的模型推理，主控代理和 Gemini 仍可能計入用量。詳見[使用準則](#使用準則)。
@@ -224,7 +229,15 @@ args = ["/path/to/gemini-cdp-chrome-mcp/src/mcp_server.ts"]
 
 屬於由 **[State-Loop](https://github.com/Lin830326/state-loop)** 領銜的 **A-Lang Ω** 確定性 AI 工程工具鏈：
 
-- **[State-Loop](https://github.com/Lin830326/state-loop)** — 主力零依賴 Node.js >= 24 `State over Action` + `Dual-Loop` 治理核心（`0.0% ASR`、`0-token` 結晶快取、`1 秒`回滾）。
-- **[A-Lang Ω](https://github.com/Lin830326/alang)** — Z3 形式驗證策略語言（`.alang`），將 [`specs/worker_guard.alang`](../../specs/worker_guard.alang) 編譯為零執行期 Z3 呼叫的確定性 TypeScript 守衛。
-- **[Phycord](https://github.com/Lin830326/phycord)** — 零信任 Go MCP 治理閘門，為高風險跨視窗流程提供 Ed25519 簽章核准機制。
-- **[ui-geometry-audit](https://github.com/Lin830326/ui-geometry-audit)** — 無截圖零依賴 Chrome/Edge UI 幾何、遮擋與對抗式功能稽核工具。
+| 專案 | 定位與核心能力 |
+| --- | --- |
+| **[State-Loop](https://github.com/Lin830326/state-loop)** | **主力 AI 執行與治理核心** — 零依賴 Node.js >= 24 `State over Action` + `Dual-Loop` 運行時（`0.0% ASR`、`0-token` 結晶快取、`1 秒`回滾），支援選配 A-Lang Ω Z3 策略閘門。 |
+| **[A-Lang Ω](https://github.com/Lin830326/alang)** | Z3 形式驗證策略語言（`.alang`），將 [`specs/worker_guard.alang`](../../specs/worker_guard.alang) 編譯為零執行期 Z3 呼叫的確定性 TypeScript 守衛。 |
+| **[Phycord](https://github.com/Lin830326/phycord)** | 零信任 Go MCP 治理閘門，為高風險跨視窗流程提供 Ed25519 簽章核准與階段切片記憶。 |
+| **[A2A Verifiable Contract](https://github.com/Lin830326/a2a-alang-contract)** | 官方 `a2aproject/a2a-go/v2` 擴充規範（`v1`）— 結合 `partial-eval` 秘密遮罩協商與純 Go Farkas 證明憑證。 |
+| **[AGY Doctor](https://github.com/Lin830326/agy-doctor)** | 零依賴單檔 Go 診斷工具與內嵌 SEP-1865 MCP App 側欄，於 Z3 `doctor_gate` 下安全稽核與修復配置。 |
+| **[UI Geometry Audit](https://github.com/Lin830326/ui-geometry-audit)** | 無截圖零依賴 Chrome CDP DOM 幾何與對抗式功能稽核工具（`15` 規則 / `23` 不變量），支援選配 `specs/*.alang` 閘門。 |
+| **[Architect Skill](https://github.com/Lin830326/architect-skill)** | 多代理對抗式架構與資安審查 `SKILL.md`（`41.4% → 0.0%` 繞過率），支援選配 A-Lang Ω Z3 證明卸載。 |
+| **Gemini CDP Chrome MCP** *（本倉庫）* | 零瀏覽器推理 Token 的本地 Chrome CDP Worker MCP，搭配 A-Lang Z3 派工與輸出安全閘門。 |
+| **[Eng Toolkit](https://github.com/Lin830326/eng-toolkit)** | 單位校驗、可重現的多領域工程計算 MCP Server。 |
+| **[Tactile HTML Editor](https://github.com/Lin830326/tactile-html-editor)** | 單檔離線人機共編 HTML 表格工作台，具備完整資料溯源鏈。 |

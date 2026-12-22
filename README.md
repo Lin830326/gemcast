@@ -14,6 +14,7 @@
 </p>
 
 <p>
+  <a href="https://github.com/Lin830326/gemini-cdp-chrome-mcp/releases/latest"><img src="https://img.shields.io/github/v/release/Lin830326/gemini-cdp-chrome-mcp?color=0b7285" alt="Latest Release"/></a>
   <a href="package.json"><img src="https://img.shields.io/badge/Node-%3E%3D24-339933?logo=node.js&logoColor=white" alt="Node >= 24"/></a>
   <a href="package.json"><img src="https://img.shields.io/badge/Deps-0%20npm-0b7285" alt="Zero npm Dependencies"/></a>
   <a href="src/mcp_server.ts"><img src="https://img.shields.io/badge/Transport-MCP%20Stdio%20%2B%20CLI-blue" alt="Transport: MCP Stdio + CLI"/></a>
@@ -33,6 +34,10 @@
 ---
 
 **gemini-cdp-chrome-mcp** lets tools such as Antigravity, Claude Code, Codex CLI, Cursor and Gemini CLI delegate research, drafting, image generation and presentation work to Gemini Web over MCP. You can also use the CLI directly.
+
+**Give this to your coding agent** (Claude Code, Cursor, Codex, Antigravity, Gemini CLI):
+
+> Clone `https://github.com/Lin830326/gemini-cdp-chrome-mcp`, run `npm test` (67 tests, Node >= 24, 0 npm deps) and `node src/cli.ts policy-check`, then mount `src/mcp_server.ts` as a stdio MCP server and call `gemini_health` to verify your isolated Chrome profile.
 
 > [!IMPORTANT]
 > **Browser control runs locally. Prompts and attachments go to Google.** Node.js connects to a dedicated Chrome profile over loopback. Tab control and polling require no model inference, but your agent and Gemini may still count usage. Read the [responsible use guidelines](#responsible-use) before sending data.
@@ -224,7 +229,15 @@ args = ["/path/to/gemini-cdp-chrome-mcp/src/mcp_server.ts"]
 
 Part of the **A-Lang Ω** deterministic AI engineering toolchain led by **[State-Loop](https://github.com/Lin830326/state-loop)**:
 
-- **[State-Loop](https://github.com/Lin830326/state-loop)** — Flagship zero-dependency Node.js >= 24 `State over Action` + `Dual-Loop` governance kernel (`0.0% ASR`, `0-token` crystallization, `1s` rollback).
-- **[A-Lang Ω](https://github.com/Lin830326/alang)** — Formal Z3 policy language (`.alang`) compiling [`specs/worker_guard.alang`](specs/worker_guard.alang) into deterministic TypeScript guards with zero runtime Z3 calls.
-- **[Phycord](https://github.com/Lin830326/phycord)** — Zero-trust Go MCP guardrail with Ed25519 approval gates for high-stakes multi-window workflows.
-- **[ui-geometry-audit](https://github.com/Lin830326/ui-geometry-audit)** — Screenshot-free headless Chrome/Edge DOM geometry, occlusion & adversarial functional auditor.
+| Project | Role |
+| --- | --- |
+| **[State-Loop](https://github.com/Lin830326/state-loop)** | **Flagship AI execution & governance kernel** — zero-dep Node.js >= 24 `State over Action` + `Dual-Loop` runtime (`0.0% ASR`, `0-token` crystallization, `1s` rollback) with optional A-Lang Ω Z3 policy gates. |
+| **[A-Lang Ω](https://github.com/Lin830326/alang)** | Formal specification language (`.alang`) compiling [`specs/worker_guard.alang`](specs/worker_guard.alang) into Z3-verified TypeScript guards with zero runtime Z3 calls. |
+| **[Phycord](https://github.com/Lin830326/phycord)** | Zero-trust Go MCP guardrail with Ed25519 approval gates and stage-sliced memory for multi-window ops workflows. |
+| **[A2A Verifiable Contract](https://github.com/Lin830326/a2a-alang-contract)** | Official `a2aproject/a2a-go/v2` Extension (`v1`) — binds A-Lang Ω `partial-eval` secret-redacted negotiation and pure-Go Farkas proof certificates onto A2A handoffs. |
+| **[AGY Doctor](https://github.com/Lin830326/agy-doctor)** | Zero-dependency single-binary Go diagnostic toolkit and embedded SEP-1865 MCP App side pane under Z3 `doctor_gate`. |
+| **[UI Geometry Audit](https://github.com/Lin830326/ui-geometry-audit)** | Zero-dep, screenshot-free Chrome CDP DOM geometry & causal functional auditor (`15` rules / `23` invariants) with optional `specs/*.alang` gates. |
+| **[Architect Skill](https://github.com/Lin830326/architect-skill)** | Multi-agent `SKILL.md` for adversarial architecture & security reviews (`41.4% → 0.0%` bypass rate) with optional A-Lang Ω Z3 proof offloading. |
+| **Gemini CDP Chrome MCP** *(this repo)* | 0-browser-token local Chrome CDP worker MCP paired with A-Lang Z3 dispatch/output verification guards. |
+| **[Eng Toolkit](https://github.com/Lin830326/eng-toolkit)** | Unit-checked, reproducible multi-domain engineering calculation MCP server. |
+| **[Tactile HTML Editor](https://github.com/Lin830326/tactile-html-editor)** | Single-file, offline human-AI co-editing HTML table workbench with full provenance tracking. |
