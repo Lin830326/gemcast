@@ -6,7 +6,7 @@
   "author": {
     "name": "Lin830326"
   },
-  "repository": "https://github.com/Lin830326/gemini-cdp-chrome-mcp",
+  "repository": "https://github.com/Lin830326/gemcast",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "Check Gemcast worker health and verify isolated Chrome readiness",
