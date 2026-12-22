@@ -2,13 +2,16 @@
 
 <h1>gemcast</h1>
 
-<p><b>Cast heavy research, 3-way red-teaming, docs, and visuals to Gemini Web over MCP, CLI, or a native Antigravity plugin — single isolated Chrome window, A-Lang Z3 guards, and zero external npm dependencies.</b></p>
+<h3>Unleash your coding agent's quota. Cast heavy thinking to Gemini Web.</h3>
+
+<p><b>Stop burning your Antigravity / Claude Code / Codex budget on 15,000-char brainstorms, 3-way red-teaming, long docs, and diagrams — keep your coding agent razor-sharp for surgical edits, hard debugging, and green tests.</b></p>
 
 <p>
-  <a href="#responsible-use"><b>Responsible use</b></a> ·
+  <a href="#unleash-your-quota-what-gemcast-actually-does-for-you"><b>Why gemcast</b></a> ·
   <a href="#get-started-30-seconds"><b>Quickstart</b></a> ·
   <a href="#see-it-in-action">Architecture</a> ·
-  <a href="#mcp--cli-integration">MCP &amp; CLI</a> ·
+  <a href="#mcp-cli--native-antigravity-plugin-integration">MCP / Plugin</a> ·
+  <a href="#responsible-use">Responsible use</a> ·
   <b>English</b> ·
   <a href="docs/translations/README.zh-TW.md">繁體中文</a>
 </p>
@@ -39,7 +42,33 @@
 
 ---
 
-**gemcast** *(formerly `gemini-cdp-chrome-mcp`)* lets coding agents such as Google Antigravity, Claude Code, Codex CLI, Cursor and Gemini CLI cast architecture reviews, 3-way parallel red-teaming, drafting, image generation and presentation work to Gemini Web over MCP, CLI, or a native Antigravity plugin.
+## Unleash your quota: what gemcast actually does for you
+
+Most developers burn half their **Antigravity, Claude Code, Codex, or Cursor** quota and context window on things an IDE agent shouldn't be spending its budget on: long architecture specs, multi-angle security reviews, documentation drafts, and diagram generation.
+
+**gemcast** pairs your local coding agent with your existing **Gemini Web** interface over a deterministic, zero-dependency Chrome CDP bridge — so each side does what it's best at:
+
+| Dimension | Measured Impact (Live `PulseRelay` End-to-End Run) | Why It Matters |
+|---|---|---|
+| **Token & Context Savings** | **`0` browser-control tokens** · **`-69.1%` to `-91%` review context** (`16,613 B → 5,135 B` in `27 ms` via `gemcast project`) · **`42,000+ chars` offloaded** (`24.3K` spec + `13.0K` red-team + `4.8K` README + `731 KB` PNG) | Browser tabs, uploads, and streaming run in pure Node.js (unlike vision/browser agents burning 10k–40k tokens per web task). Your coding agent only reads compact, deduplicated `triage.json`. |
+| **Time & Parallelism Advantage** | **3× concurrent red-team in 1 Chrome window** (`~182s` total wall-clock for Security + Concurrency + Resource-Leak audits combined; **0 focus steal**) | Instead of waiting on 3 sequential long reviews—or freezing your IDE—Gemini Web audits 3 angles in parallel background tabs while your coding agent keeps building and testing locally. |
+| **Higher Code Quality** | **4 real HIGH bugs caught & fixed** (`IPv6 6to4/Teredo SSRF`, `HALF_OPEN` epoch race, `HMAC` replay window, `globalAgent` keep-alive DNS reuse) → **`6/6` security/race tests PASS (`340 ms`)** | Independent second-opinion eyes catch blind spots your single agent misses—turning saved tokens into stronger production reliability. |
+
+### What do your saved tokens unlock?
+
+With heavy prose, exploration, and adversarial reviews offloaded, your coding agent keeps a **clean, unpolluted context window** and full quota for the hardest engineering tasks:
+- **Deep multi-file refactoring & gnarly root-cause debugging** without hitting context degradation or rate limits mid-fix.
+- **Tighter verification loops** — writing adversarial unit/chaos tests, patching every consensus finding, and verifying builds locally.
+- **Complete shipping artifacts without quota guilt** — polished bilingual READMEs, 16:9 architecture diagrams, and `.pptx` decks produced alongside your code.
+
+| Cast to Gemini Web via `gemcast` | Keep in Your Coding Agent (AGY / Claude Code / Codex) |
+|---|---|
+| Architecture proposals, RFCs & deep technical research | Multi-file surgical edits, AST refactors & exact diffs |
+| 3-way parallel red-team audits (`Security` · `Concurrency` · `Leaks`) | Running `npm test`, linters, builds & reproducing bugs |
+| Long-form READMEs, changelogs, release notes & `.pptx` decks | Git commits, PR hygiene & reading private/local-only secrets |
+| 16:9 architecture diagrams & visual assets (`mode: "image"`) | Verifying every untrusted external suggestion before applying |
+
+---
 
 **Give this to your coding agent** (Antigravity, Claude Code, Cursor, Codex, Gemini CLI):
 

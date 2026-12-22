@@ -2,13 +2,16 @@
 
 <h1>gemcast</h1>
 
-<p><b>透過原生 Antigravity Plugin、MCP 或 CLI 將架構設計、3 路平行紅隊審查、撰稿與生圖投射給網頁版 Gemini — 單一隔離 Chrome 視窗、A-Lang Z3 閘門、零外部 npm 依賴。</b></p>
+<h3>解放你的 Coding Agent 額度！把燒腦思考與長文投射給網頁版 Gemini。</h3>
+
+<p><b>別再拿寶貴的 Antigravity / Claude Code / Codex 額度去燒萬字架構發想、三路紅隊審查、長篇文件與架構圖 — 把省下來的 Token 與乾淨上下文，全部留給最硬核的精準改碼、跨檔除錯與跑通測試。</b></p>
 
 <p>
-  <a href="#使用準則"><b>使用準則</b></a> ·
+  <a href="#解放你的用量裝完之後實際能幹嘛"><b>核心效益與實測</b></a> ·
   <a href="#30-秒快速上手"><b>快速上手</b></a> ·
   <a href="#運作流程與視覺圖解">架構圖解</a> ·
-  <a href="#mcp-與-cli-整合">MCP / CLI</a> ·
+  <a href="#mcpcli-與原生-antigravity-plugin-整合">MCP / Plugin</a> ·
+  <a href="#使用準則">使用準則</a> ·
   <a href="../../README.md">English</a> ·
   <b>繁體中文</b>
 </p>
@@ -39,7 +42,33 @@
 
 ---
 
-**gemcast** *（原 `gemini-cdp-chrome-mcp`）* 讓 Google Antigravity、Claude Code、Codex CLI、Cursor 和 Gemini CLI 等 Coding Agent 透過原生 Plugin、MCP 或 CLI，把架構設計、3 路平行紅隊審查、撰稿、生圖或簡報製作安全投射給網頁版 Gemini。
+## 解放你的用量：裝完之後實際能幹嘛？
+
+多數開發者有一半的 **Antigravity、Claude Code、Codex 或 Cursor** 額度與上下文視窗，都耗在「其實不需要 IDE Agent 親自硬扛」的工作上：萬字系統設計、多角度資安紅隊審查、長篇 README 文件、以及系統架構圖繪製。
+
+**gemcast** 透過零依賴、確定性的本機 Chrome CDP 橋接器，把你的主力 Coding Agent 與既有的 **網頁版 Gemini** 組成雙核混編戰隊，讓兩邊各自發揮最強戰力：
+
+| 維度 | 真實端到端實測數據（`PulseRelay` 專案實戰） | 實際帶來的開發優勢 |
+|---|---|---|
+| **Token 與上下文省量** | **瀏覽器控制 `0` Token** · **審查上下文精簡 `-69.1%`～`-91%`**（`gemcast project` 以 `27 ms` 本機將 `16,613 B → 5,135 B`）· **單專案卸載 `42,000+` 字元**（`24.3K` 規格＋`13.0K` 三路紅隊＋`4.8K` 文件＋`731 KB` 16:9 架構圖） | 分頁操作、上傳、等待串流全由純 Node.js 執行（相較視覺瀏覽器 Agent 每趟燒掉 1～4 萬 Token）；主控 Agent 只讀精簡去重後的 `triage.json`。 |
+| **時間與併發優勢** | **單一 Chrome 視窗 3 路平行紅隊**（資安＋併發＋資源洩漏三份深度審查合計約 `182 秒` 同步完成；**零搶前景焦點**） | 不用排隊等 3 輪串行審查、也不會彈一堆視窗打斷工作；網頁版在背景 3 分頁同時算，本機 Coding Agent 可以同步寫碼或跑測試。 |
+| **開發品質超越單打獨鬥** | **真實抓出 4 個 HIGH 等級漏洞並全數修復**（IPv6 6to4/Teredo SSRF、`HALF_OPEN` epoch 競態、HMAC 重放視窗、`globalAgent` keep-alive DNS 繞過）→ **`6/6` 安全與競態測試 `340 ms` 全過** | 透過異質第二雙眼做對抗式審查，避開單一代理的思考盲區，讓成品可靠度直接超過單獨使用 Coding Agent。 |
+
+### 省下來的額度與上下文，可以拿去做什麼更困難的任務？
+
+當冗長調研、草稿與多視角審查不再塞爆主控上下文，你的 Coding Agent 就能把完整的額度與最銳利的推理狀態，全部投入**只有本機 IDE Agent 做得到的高難度任務**：
+- **更大型的跨檔重構與深層根因除錯（Root-Cause Debugging）** — 上下文保持乾淨，不再改到一半就撞上限或注意力渙散。
+- **更嚴格的對抗式驗證迴圈** — 針對紅隊抓出的競態條件與安全邊界，專心補齊混沌測試、壓測與精準修補。
+- **無額度焦慮的完整交付物** — 寫完程式同時把中英文 README、16:9 技術架構圖與 `.pptx` 簡報一併交付，完全不用省著寫文件。
+
+| 透過 `gemcast` 投射給網頁版 Gemini | 留在主力 Coding Agent（AGY / Claude Code / Codex） |
+|---|---|
+| 系統架構發想、技術調研、RFC 規格比較 | 跨檔精準改碼、型別重構與最小化 Diff |
+| 3 路平行紅隊審查（`資安` · `併發狀態機` · `連線／洩漏`） | 執行 `npm test`、編譯建置、本地除錯與重現 Bug |
+| 長篇 README、上線公告、教學文件與 `.pptx` 簡報 | Git 控管、CI 檢查與涉及本機私密設定的操作 |
+| 16:9 系統架構圖與技術配圖（`mode: "image"`） | 逐項驗證外部審查建議後再安全套用至專案 |
+
+---
 
 **把這段指令直接貼給你的 Coding Agent**（Antigravity、Claude Code、Cursor、Codex、Gemini CLI）：
 
