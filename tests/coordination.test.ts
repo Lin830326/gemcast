@@ -220,3 +220,56 @@ test('SessionStore：跨實例持久化、重新綁定、unbindTarget 與 prune 
     }
   }
 });
+
+test('回歸測試（紅隊漏洞）：FileLease.acquire 已 abort signal 絕不搶鎖、refresh/release 不覆寫或誤刪他人租約', async () => {
+  const dir = makeTempDir('gw-lease-reg-');
+  const lockPath = path.join(dir, 'tab-reg.lock');
+  try {
+    // 1. Pre-aborted signal must return null without creating the lock file
+    const ac = new AbortController();
+    ac.abort();
+    const abortedLease = await FileLease.acquire(lockPath, {
+      ttlMs: 5_000,
+      waitMs: 500,
+      signal: ac.signal,
+    });
+    assert.equal(abortedLease, null);
+    assert.equal(fs.existsSync(lockPath), false);
+
+    // 2. Old owner calling refresh()/release() after lease was legitimately stolen must preserve new owner's lock
+    const leaseA = FileLease.tryAcquire(lockPath, { ttlMs: 30, owner: 'owner-A' });
+    assert.ok(leaseA);
+    await new Promise((r) => setTimeout(r, 60));
+
+    const leaseB = FileLease.tryAcquire(lockPath, { ttlMs: 30_000, owner: 'owner-B' });
+    assert.ok(leaseB);
+    assert.notEqual(leaseB.token, leaseA.token);
+
+    assert.equal(leaseA.refresh(), false);
+    assert.equal(leaseB.isHeld(), true, 'owner-A refresh() must NOT clobber owner-B lock');
+
+    leaseA.release();
+    assert.equal(leaseB.isHeld(), true, 'owner-A release() must NOT delete owner-B lock');
+
+    // Valid refresh on live leaseB succeeds
+    assert.equal(leaseB.refresh(), true);
+    assert.equal(leaseB.isHeld(), true);
+    leaseB.release();
+    assert.equal(fs.existsSync(lockPath), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 6, retryDelay: 80 });
+  }
+});
+
+test('回歸測試（紅隊漏洞）：SessionStore.mutate 遇損毀 sessions.json 必拋錯拒絕覆寫清空', () => {
+  const dir = makeTempDir('gw-sess-corrupt-');
+  try {
+    fs.writeFileSync(path.join(dir, 'sessions.json'), '{corrupt-json', 'utf8');
+    const store = new SessionStore(dir);
+    assert.throws(() => store.bind('arch', 'tab-99'), /E_SESSION_STORE_READ_FAILED/);
+    // File must remain untouched on disk rather than wiped to empty bindings
+    assert.equal(fs.readFileSync(path.join(dir, 'sessions.json'), 'utf8'), '{corrupt-json');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 6, retryDelay: 80 });
+  }
+});

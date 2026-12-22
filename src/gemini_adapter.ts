@@ -48,7 +48,9 @@ import {
   isLoopbackHost,
   loadPolicy,
   resolveDefaultProfileDir,
-  resolveProjectRelativePath,
+  resolveDefaultStateDir,
+  resolveImplicitWorkspacePath,
+  resolveSafeDefaultOutDir,
   verifySessionMarker,
   type WorkerPolicyConfig,
 } from './policy.ts';
@@ -434,11 +436,11 @@ export class GeminiWorker {
     this.policy = options.policy ?? loadPolicy();
     this.selectors = options.selectors ?? loadSelectors();
     this.injectedCdpClient = options.cdpClient;
-    this.rateLimiter =
-      options.rateLimiter ??
-      new HourlyRateLimiter(resolveProjectRelativePath(this.policy.stateDir));
     this.profileDir = options.profileDir ?? resolveDefaultProfileDir(this.policy);
     this.coordDir = options.coordinationDir ?? coordinationDirFor(this.profileDir);
+    this.rateLimiter =
+      options.rateLimiter ??
+      new HourlyRateLimiter(resolveDefaultStateDir(this.policy, this.coordDir));
     this.sessionStore = new SessionStore(this.coordDir);
     this.pollIntervalMs = options.pollIntervalMs ?? 1500;
     this.longPollMaxWaitMs = options.longPollMaxWaitMs ?? 8000;
@@ -705,7 +707,9 @@ export class GeminiWorker {
             if (geminiTabs.length === 0 && authTab && this.busyTargetIds.size === 0) {
               return { ok: false, kind: 'NEED_HUMAN_AUTH', authTab };
             }
-            const created = await client.newTab(opts.targetUrl, this.policy.allowedOrigins, 8000);
+            const created = await client.newTab(opts.targetUrl, this.policy.allowedOrigins, 8000, {
+              newWindow: this.policy.openTabsInNewWindow === true,
+            });
             if (!created.webSocketDebuggerUrl) {
               return { ok: false, kind: 'ERROR', error: 'E_NO_CDP_WEBSOCKET_URL' };
             }
@@ -1896,10 +1900,10 @@ export class GeminiWorker {
   async ask(req: GeminiAskRequest): Promise<GeminiAskResult> {
     const mode: GeminiMode = req.mode ?? 'chat';
     const prompt = typeof req.prompt === 'string' ? req.prompt : '';
-    const workspacePath = req.workspacePath ?? process.cwd();
+    const workspacePath = resolveImplicitWorkspacePath(req.workspacePath, this.policy);
     const outDir = req.outDir
       ? path.resolve(req.outDir)
-      : resolveProjectRelativePath(this.policy.defaultOutDir);
+      : resolveSafeDefaultOutDir(this.policy);
     const attachPaths = Array.isArray(req.attachPaths) ? req.attachPaths : [];
     const signal = req.signal;
     const onProgress = req.onProgress;
@@ -2151,6 +2155,25 @@ export class GeminiWorker {
           await this.waitForFreshGeminiReady(activeSession, 10_000, signal);
         }
 
+        // Wait for SPA prompt input hydration on newly opened real-Chrome tabs before touching toolbar/uploads
+        if (!this.injectedCdpClient) {
+          const hydrateDeadline = Date.now() + 10_000;
+          while (Date.now() < hydrateDeadline && !signal?.aborted) {
+            const hydrated = await activeSession.evaluate<boolean>(
+              `(() => {
+                const sels = ${JSON.stringify(this.selectors.promptInput)};
+                return sels.some((s) => Boolean(document.querySelector(s)));
+              })()`,
+              { signal },
+            );
+            if (hydrated) break;
+            await sleep(400, signal);
+          }
+          if (openedNewTab) {
+            await sleep(800, signal);
+          }
+        }
+
         // Optional surface switch ("對話" vs "任務")
         if (req.surface) {
           await this.selectSurface(activeSession, req.surface, warnings);
@@ -2169,30 +2192,64 @@ export class GeminiWorker {
           await this.selectToolMode(activeSession, mode, warnings);
         }
 
-        // Optional attachments
+        // Optional attachments (poll briefly for lazy-mounted Angular file input on fresh tabs)
         if (attachInfo.canonicalPaths.length > 0) {
-          let inputSel = await activeSession.evaluate<string | null>(
-            `(() => {
-              const sels = ${JSON.stringify(this.selectors.fileInput)};
-              for (const s of sels) {
-                if (document.querySelector(s)) return s;
-              }
-              return null;
-            })()`,
-          );
-          if (!inputSel) {
-            await activeSession.evaluate(
+          const findFileInput = () =>
+            activeSession.evaluate<string | null>(
               `(() => {
-                const triggers = ${JSON.stringify(this.selectors.uploadTrigger)};
-                for (const s of triggers) {
-                  const el = document.querySelector(s);
-                  if (el) { el.click(); return true; }
+                const sels = ${JSON.stringify(this.selectors.fileInput)};
+                for (const s of sels) {
+                  if (document.querySelector(s)) return s;
                 }
-                return false;
+                return null;
               })()`,
+              { signal },
             );
-            await sleep(500, signal);
-            inputSel = this.selectors.fileInput[0] ?? "input[type='file']";
+
+          let inputSel = await findFileInput();
+          if (!inputSel) {
+            const attachDeadline = Date.now() + (this.injectedCdpClient ? 600 : 8_000);
+            let clickedTrigger = false;
+            while (!inputSel && Date.now() < attachDeadline && !signal?.aborted) {
+              if (!clickedTrigger) {
+                clickedTrigger = await activeSession.evaluate<boolean>(
+                  `(() => {
+                    const triggers = ${JSON.stringify(this.selectors.uploadTrigger)};
+                    for (const s of triggers) {
+                      const el = document.querySelector(s);
+                      if (el) { el.click(); return true; }
+                    }
+                    return false;
+                  })()`,
+                  { signal },
+                );
+              }
+              await sleep(450, signal);
+              inputSel = await findFileInput();
+              if (!inputSel && clickedTrigger && !this.injectedCdpClient) {
+                // In Gemini Web's "上傳與工具" menu, clicking the "上傳檔案 / Upload files" menu item mounts input[type=file]
+                await activeSession.evaluate(
+                  `(() => {
+                    const items = Array.from(document.querySelectorAll('[role="menuitem"], button'));
+                    for (const el of items) {
+                      const txt = (el.innerText || el.getAttribute('aria-label') || '').toLowerCase();
+                      const tid = (el.getAttribute('data-test-id') || '').toLowerCase();
+                      if (tid.includes('local-images-files-uploader') || txt.includes('上傳檔案') || txt.includes('upload files')) {
+                        el.click();
+                        return true;
+                      }
+                    }
+                    return false;
+                  })()`,
+                  { signal },
+                );
+                await sleep(450, signal);
+                inputSel = await findFileInput();
+              }
+            }
+            if (!inputSel) {
+              inputSel = this.selectors.fileInput[0] ?? "input[type='file']";
+            }
           }
           await activeSession.setFileInputFiles(inputSel, attachInfo.canonicalPaths);
           await sleep(800, signal);
@@ -2621,6 +2678,13 @@ export class GeminiWorker {
             sessionKey,
             signal: task.signal ?? opts.signal,
           });
+        } catch (err) {
+          results[idx] = {
+            status: 'ERROR',
+            lifecycle: 'idle',
+            sessionKey,
+            error: err instanceof Error ? err.message : String(err),
+          };
         } finally {
           completedCount += 1;
           opts.onProgress?.({
@@ -2666,10 +2730,10 @@ export class GeminiWorker {
 
   async exportCurrent(req: GeminiExportRequest = {}): Promise<GeminiExportResult> {
     const scope = req.scope ?? 'latest';
-    const workspacePath = req.workspacePath ?? process.cwd();
+    const workspacePath = resolveImplicitWorkspacePath(req.workspacePath, this.policy);
     const outDir = req.outDir
       ? path.resolve(req.outDir)
-      : resolveProjectRelativePath(this.policy.defaultOutDir);
+      : resolveSafeDefaultOutDir(this.policy);
 
     if (
       isConfidentialPath(workspacePath, this.policy) ||

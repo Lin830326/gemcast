@@ -2,7 +2,8 @@
   "cdpHost": "127.0.0.1",
   "cdpPort": 0,
   "autoLaunch": true,
-  "maxTabs": 4,
+  "maxTabs": 6,
+  "openTabsInNewWindow": false,
   "slotWaitMs": 180000,
   "isolatedProfileDirName": "GeminiWorkerChrome",
   "sessionMarkerFile": "worker-session.json",
@@ -49,7 +50,7 @@
   "defaultOutDir": "./out",
   "stateDir": "./state",
   "timeoutsMs": {
-    "chat": 180000,
+    "chat": 240000,
     "image": 240000,
     "deep_research": 900000,
     "cdp": 15000

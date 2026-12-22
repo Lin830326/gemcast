@@ -12,7 +12,7 @@ test('MCP in-process：initialize、tools/list（5 工具）與機密路徑 tool
 
   const init = await handleMcpMessage({ jsonrpc: '2.0', id: 1, method: 'initialize' }, worker);
   assert.equal(init?.id, 1);
-  assert.equal((init?.result as { serverInfo?: { name?: string } })?.serverInfo?.name, 'gemini-cdp-chrome-mcp');
+  assert.equal((init?.result as { serverInfo?: { name?: string } })?.serverInfo?.name, 'gemcast');
 
   const list = await handleMcpMessage({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, worker);
   const tools = (list?.result as { tools: typeof MCP_TOOLS }).tools;

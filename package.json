@@ -1,6 +1,6 @@
 {
   "name": "gemini-cdp-chrome-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "license": "MIT",
   "repository": {
@@ -23,6 +23,8 @@
     "ai-agent"
   ],
   "bin": {
+    "gemcast": "./src/cli.ts",
+    "gemcast-server": "./src/mcp_server.ts",
     "gemini-cdp-chrome-mcp": "./src/cli.ts",
     "gemini-cdp-chrome-mcp-server": "./src/mcp_server.ts"
   },
@@ -38,6 +40,7 @@
     "spec:cas:status": "alang cas status --store .alang-cas --compact",
     "cli": "node src/cli.ts",
     "mcp": "node src/mcp_server.ts",
-    "test": "node --test generated/worker_guard.test.ts tests/policy.test.ts tests/sanitizer.test.ts tests/cdp.test.ts tests/coordination.test.ts tests/endpoint_launcher.test.ts tests/worker.test.ts tests/mcp_server.test.ts tests/architecture.test.ts"
+    "plugin:build": "node scripts/build-plugin.mjs",
+    "test": "node --test generated/worker_guard.test.ts tests/policy.test.ts tests/sanitizer.test.ts tests/cdp.test.ts tests/coordination.test.ts tests/endpoint_launcher.test.ts tests/worker.test.ts tests/mcp_server.test.ts tests/bundler_projector.test.ts tests/architecture.test.ts"
   }
 }

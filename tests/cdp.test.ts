@@ -67,13 +67,19 @@ test('CdpClient：拒絕非 loopback 主機', () => {
 
 test('CdpClient 與 CdpSession：本機 HTTP + RFC6455 WebSocket 端對端驗證與 URL 白名單攔截', async () => {
   const receivedMethods: string[] = [];
+  const createTargetCalls: Array<Record<string, unknown>> = [];
   const upgradedSockets = new Set<Duplex>();
   let port = 0;
 
   const server = http.createServer((req, res) => {
     if (req.url === '/json/version') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ Browser: 'Chrome/144.0.0.0-mock' }));
+      res.end(
+        JSON.stringify({
+          Browser: 'Chrome/144.0.0.0-mock',
+          webSocketDebuggerUrl: `ws://127.0.0.1:${port}/devtools/browser/mock-guid-1234`,
+        }),
+      );
       return;
     }
     if (req.url === '/json/list') {
@@ -123,7 +129,7 @@ test('CdpClient 與 CdpSession：本機 HTTP + RFC6455 WebSocket 端對端驗證
       const { messages, closed, rest } = decodeWsClientFrames(acc);
       acc = rest;
       for (const raw of messages) {
-        const msg = JSON.parse(raw) as { id: number; method: string };
+        const msg = JSON.parse(raw) as { id: number; method: string; params?: Record<string, unknown> };
         receivedMethods.push(msg.method);
         if (msg.method === 'Runtime.evaluate') {
           socket.write(
@@ -131,6 +137,16 @@ test('CdpClient 與 CdpSession：本機 HTTP + RFC6455 WebSocket 端對端驗證
               JSON.stringify({
                 id: msg.id,
                 result: { result: { value: { ok: true, answer: 42 } } },
+              }),
+            ),
+          );
+        } else if (msg.method === 'Target.createTarget') {
+          createTargetCalls.push(msg.params ?? {});
+          socket.write(
+            encodeWsTextFrame(
+              JSON.stringify({
+                id: msg.id,
+                result: { targetId: 'tab-1' },
               }),
             ),
           );
@@ -162,6 +178,18 @@ test('CdpClient 與 CdpSession：本機 HTTP + RFC6455 WebSocket 端對端驗證
       () => client.newTab('https://evil.example.com', ['https://gemini.google.com']),
       /E_DISALLOWED_ORIGIN/,
     );
+
+    // newTab 預設於單一視窗內開背景分頁（newWindow: false, background: true），不彈出多個 Chrome 視窗
+    const createdDefault = await client.newTab('https://gemini.google.com/app', ['https://gemini.google.com']);
+    assert.equal(createdDefault.id, 'tab-1');
+    assert.equal(createTargetCalls.length, 1);
+    assert.equal(createTargetCalls[0]?.newWindow, false);
+    assert.equal(createTargetCalls[0]?.background, true);
+
+    // 顯式指定 newWindow: true 才開啟獨立背景視窗
+    await client.newTab('https://gemini.google.com/app', ['https://gemini.google.com'], 5000, { newWindow: true });
+    assert.equal(createTargetCalls.length, 2);
+    assert.equal(createTargetCalls[1]?.newWindow, true);
 
     const session = await client.connectTarget(
       targets[0].webSocketDebuggerUrl!,

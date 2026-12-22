@@ -13,7 +13,7 @@ import {
   type GeminiThinkingLevel,
 } from './gemini_adapter.ts';
 
-export const MCP_SERVER_NAME = 'gemini-cdp-chrome-mcp';
+export const MCP_SERVER_NAME = 'gemcast';
 export const MCP_SERVER_VERSION = '0.2.0';
 export const MCP_PROTOCOL_VERSION = '2024-11-05';
 export const SUPPORTED_MCP_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'] as const;

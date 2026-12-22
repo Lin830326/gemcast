@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "gemcast-cdp": {
+      "command": "node",
+      "args": ["./src/mcp_server.ts"],
+      "cwd": "${PLUGIN_ROOT}"
+    }
+  }
+}

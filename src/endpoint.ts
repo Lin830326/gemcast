@@ -26,7 +26,12 @@ export interface DevToolsActivePort {
   browserPath: string;
 }
 
-export type EndpointFailureStatus = 'OFFLINE' | 'IDENTITY_MISMATCH' | 'FOREIGN_ENDPOINT' | 'UNVERIFIED';
+export type EndpointFailureStatus =
+  | 'OFFLINE'
+  | 'TIMEOUT'
+  | 'IDENTITY_MISMATCH'
+  | 'FOREIGN_ENDPOINT'
+  | 'UNVERIFIED';
 
 export interface ResolvedEndpoint {
   ok: true;
@@ -126,6 +131,17 @@ export async function resolveEndpoint(
     };
   }
 
+  // Enforce fixed-port policy regardless of whether port came from DevToolsActivePort or marker fallback
+  if (policy.cdpPort !== 0 && port !== policy.cdpPort) {
+    return {
+      ok: false,
+      status: 'IDENTITY_MISMATCH',
+      code: 'E_CDP_IDENTITY_MISMATCH',
+      port,
+      details: `端點埠號 (${port}) 與 policy.cdpPort (${policy.cdpPort}) 不符，拒絕連線。`,
+    };
+  }
+
   let ver: VersionPayload;
   try {
     const res = await fetchImpl(`http://${host}:${port}/json/version`, {
@@ -136,6 +152,17 @@ export async function resolveEndpoint(
     }
     ver = (await res.json()) as VersionPayload;
   } catch (err) {
+    const errName = err instanceof Error ? err.name : '';
+    const isTimeout = errName === 'TimeoutError' || errName === 'AbortError' || /timeout|aborted/i.test(String(err));
+    if (isTimeout) {
+      return {
+        ok: false,
+        status: 'TIMEOUT',
+        code: 'E_CDP_TIMEOUT',
+        port,
+        details: `連線至 ${host}:${port}/json/version 逾時（${timeoutMs}ms）；隔離 Chrome 可能正高負載卡頓，拒絕誤判為離線重啟。`,
+      };
+    }
     return {
       ok: false,
       status: 'OFFLINE',

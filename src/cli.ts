@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { check_worker_policy } from '../generated/worker_guard.ts';
+import { createRedactedBundle, verifyBundleManifest } from './bundler.ts';
 import {
   GeminiWorker,
   type GeminiAskRequest,
@@ -12,6 +13,7 @@ import {
 } from './gemini_adapter.ts';
 import { launchIsolatedChrome } from './launcher.ts';
 import { loadPolicy, resolveDefaultProfileDir } from './policy.ts';
+import { projectReviewReports, type ReviewSeverity } from './projector.ts';
 
 interface ParsedArgs {
   command: string;
@@ -29,7 +31,7 @@ function parseArgs(argv: string[]): ParsedArgs {
     const next = argv[i + 1];
     const hasValue = next !== undefined && !next.startsWith('--');
 
-    if (key === 'attach') {
+    if (key === 'attach' || key === 'file' || key === 'input') {
       if (!hasValue) continue;
       const existing = flags[key];
       if (Array.isArray(existing)) {
@@ -58,7 +60,7 @@ function emitJson(obj: unknown, compact: boolean): void {
 
 function printHelp(): void {
   const lines = [
-    'gemini-cdp-chrome-mcp CLI (零依賴 Node.js 24 + A-Lang 2.2.1)',
+    'gemcast CLI — Zero-dep Gemini Web CDP Bridge (Node.js 24 + A-Lang 2.2.1)',
     '',
     '用法：',
     '  node src/cli.ts launch [--port N] [--profile-dir path] [--chrome-path path] [--compact]',
@@ -69,6 +71,9 @@ function printHelp(): void {
     '  node src/cli.ts ask (--prompt "..." | --prompt-file path) [--session-key key] [--surface chat|task] [--mode chat|deep_research|image|canvas] [--model default|auto|fast|thinking|pro] [--thinking-level default|low|medium|high] [--attach file ...] [--out dir] [--workspace dir] [--new-chat] [--auto-confirm-research] [--timeout-ms N] [--compact]',
     '  node src/cli.ts batch --file tasks.json [--concurrency 1..3] [--compact]',
     '  node src/cli.ts export [--scope latest|all] [--session-key key] [--out dir] [--workspace dir] [--compact]',
+    '  node src/cli.ts bundle --root dir --out bundle.md --file path [--file path ...] [--allow-untracked] [--max-bytes N] [--title "..."] [--compact]',
+    '  node src/cli.ts bundle-verify --manifest bundle.md.manifest.json [--compact]',
+    '  node src/cli.ts project --input report.md [--input report2.md ...] [--out triage.json] [--min-severity CRITICAL|HIGH|MEDIUM|LOW|INFO] [--max-items N] [--max-bytes N] [--compact]',
   ];
   process.stdout.write(lines.join('\n') + '\n');
 }
@@ -119,6 +124,71 @@ async function main(): Promise<void> {
       profileDir,
       port,
       chromePath,
+    });
+    emitJson(res, compact);
+    process.exitCode = res.ok ? 0 : 1;
+    return;
+  }
+
+  if (command === 'bundle') {
+    const rootDir = typeof flags.root === 'string' ? flags.root : process.cwd();
+    const outFile = typeof flags.out === 'string' ? flags.out : '';
+    const files = Array.isArray(flags.file)
+      ? flags.file
+      : typeof flags.file === 'string'
+        ? [flags.file]
+        : [];
+    const maxBytes =
+      typeof flags['max-bytes'] === 'string' && Number.isFinite(Number(flags['max-bytes']))
+        ? Number(flags['max-bytes'])
+        : undefined;
+    const res = createRedactedBundle({
+      rootDir,
+      files,
+      outFile,
+      manifestFile: typeof flags.manifest === 'string' ? flags.manifest : undefined,
+      gitTrackedOnly: flags['allow-untracked'] !== true,
+      maxBytes,
+      title: typeof flags.title === 'string' ? flags.title : undefined,
+    });
+    emitJson(res, compact);
+    process.exitCode = res.ok ? 0 : 1;
+    return;
+  }
+
+  if (command === 'bundle-verify') {
+    const manifestPath = typeof flags.manifest === 'string' ? flags.manifest : '';
+    const res = verifyBundleManifest(manifestPath);
+    emitJson(res, compact);
+    process.exitCode = res.ok ? 0 : 1;
+    return;
+  }
+
+  if (command === 'project') {
+    const inputFiles = Array.isArray(flags.input)
+      ? flags.input
+      : typeof flags.input === 'string'
+        ? [flags.input]
+        : [];
+    const rawMin = typeof flags['min-severity'] === 'string' ? flags['min-severity'].toUpperCase() : 'HIGH';
+    const minSeverity: ReviewSeverity =
+      rawMin === 'CRITICAL' || rawMin === 'HIGH' || rawMin === 'MEDIUM' || rawMin === 'LOW' || rawMin === 'INFO'
+        ? rawMin
+        : 'HIGH';
+    const maxItems =
+      typeof flags['max-items'] === 'string' && Number.isFinite(Number(flags['max-items']))
+        ? Number(flags['max-items'])
+        : undefined;
+    const maxOutputBytes =
+      typeof flags['max-bytes'] === 'string' && Number.isFinite(Number(flags['max-bytes']))
+        ? Number(flags['max-bytes'])
+        : undefined;
+    const res = projectReviewReports({
+      inputFiles,
+      outFile: typeof flags.out === 'string' ? flags.out : undefined,
+      minSeverity,
+      maxItems,
+      maxOutputBytes,
     });
     emitJson(res, compact);
     process.exitCode = res.ok ? 0 : 1;
@@ -212,13 +282,14 @@ async function main(): Promise<void> {
   }
 
   if (command === 'batch') {
-    if (typeof flags.file !== 'string') {
+    const batchFile = Array.isArray(flags.file) ? flags.file[0] : flags.file;
+    if (typeof batchFile !== 'string') {
       emitJson({ status: 'ERROR', error: '請提供 --file tasks.json（JSON 陣列）' }, compact);
       process.exitCode = 1;
       return;
     }
     const rawTasks = JSON.parse(
-      fs.readFileSync(path.resolve(flags.file), 'utf8').replace(/^\uFEFF/, ''),
+      fs.readFileSync(path.resolve(batchFile), 'utf8').replace(/^\uFEFF/, ''),
     ) as GeminiAskRequest[];
     if (!Array.isArray(rawTasks) || rawTasks.length === 0) {
       emitJson({ status: 'ERROR', error: 'tasks.json 必須為非空陣列' }, compact);

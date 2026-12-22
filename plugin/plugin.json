@@ -1,0 +1,16 @@
+{
+  "name": "gemcast",
+  "displayName": "Gemcast",
+  "version": "0.2.0",
+  "description": "Zero-dependency local Gemini Web CDP bridge for coding agents — isolated Chrome, A-Lang Z3 guards, Fail-Closed DLP bundler, 3-way parallel red-team casting, and 0-token review projector.",
+  "author": {
+    "name": "Lin830326"
+  },
+  "repository": "https://github.com/Lin830326/gemini-cdp-chrome-mcp",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Check Gemcast worker health and verify isolated Chrome readiness",
+    "Bundle selected Git-tracked files with Gemcast DLP and cast a 3-way parallel red-team review",
+    "Export the latest response and generated images from the active Gemini Web session"
+  ]
+}

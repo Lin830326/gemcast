@@ -35,8 +35,10 @@ export interface WorkerPolicyConfig {
   autoLaunch?: boolean;
   /** Optional explicit Chrome/Chromium binary. */
   chromePath?: string;
-  /** Upper bound of Gemini tabs the worker may open (default 4). */
+  /** Upper bound of Gemini tabs the worker may open (default 6). */
   maxTabs?: number;
+  /** Open new worker tabs in separate background windows instead of tabs inside one window (default false). */
+  openTabsInNewWindow?: boolean;
   /** How long a request waits for a busy tab / free slot (default 180000 ms). */
   slotWaitMs?: number;
 }
@@ -463,11 +465,74 @@ export function inspectAttachments(
   };
 }
 
-export function resolveProjectRelativePath(rawPath: string): string {
+export function resolveProjectRelativePath(rawPath: string, projectRoot = PROJECT_ROOT): string {
   if (path.isAbsolute(rawPath)) {
     return rawPath;
   }
-  return path.resolve(PROJECT_ROOT, rawPath);
+  return path.resolve(projectRoot, rawPath);
+}
+
+/**
+ * Resolve default output directory safely.
+ * When installed as an Antigravity plugin under `~/.gemini/config/plugins/<name>`,
+ * `./out` inside PROJECT_ROOT hits the `\.gemini\config\` confidential guard;
+ * fall back to a user-owned safe directory outside confidential paths.
+ */
+export function resolveSafeDefaultOutDir(
+  policy: WorkerPolicyConfig,
+  projectRoot = PROJECT_ROOT,
+): string {
+  const candidate = resolveProjectRelativePath(policy.defaultOutDir, projectRoot);
+  if (isSafeOutputDir(candidate, policy)) {
+    return candidate;
+  }
+  const homeFallback = path.join(os.homedir(), 'gemini-cdp-out');
+  if (isSafeOutputDir(homeFallback, policy)) {
+    return homeFallback;
+  }
+  return path.join(os.tmpdir(), 'gemini-cdp-out');
+}
+
+/**
+ * Resolve rate-limiter state directory safely.
+ * When PROJECT_ROOT sits inside a protected plugin config directory, store state
+ * in the persistent cross-process coordination dir so plugin upgrades preserve limits.
+ */
+export function resolveDefaultStateDir(
+  policy: WorkerPolicyConfig,
+  coordDir: string,
+  projectRoot = PROJECT_ROOT,
+): string {
+  const candidate = resolveProjectRelativePath(policy.stateDir, projectRoot);
+  if (!isConfidentialPath(candidate, policy)) {
+    return candidate;
+  }
+  return coordDir;
+}
+
+/**
+ * Resolve workspacePath for confidential checks.
+ * Explicit caller-provided workspacePath is ALWAYS checked strictly.
+ * Only when workspacePath is omitted AND the MCP server's own cwd equals its
+ * plugin install directory (`cwd: "${PLUGIN_ROOT}"` under `~/.gemini/config/plugins/...`),
+ * avoid falsely flagging the plugin's own install cwd as a confidential workspace.
+ */
+export function resolveImplicitWorkspacePath(
+  explicitWorkspacePath: string | undefined,
+  policy: WorkerPolicyConfig,
+  opts: { cwd?: string; projectRoot?: string } = {},
+): string {
+  if (explicitWorkspacePath && explicitWorkspacePath.trim()) {
+    return explicitWorkspacePath;
+  }
+  const cwd = opts.cwd ?? process.cwd();
+  const projectRoot = opts.projectRoot ?? PROJECT_ROOT;
+  const canonicalCwd = canonicalizePath(cwd).toLowerCase();
+  const canonicalProject = canonicalizePath(projectRoot).toLowerCase();
+  if (canonicalCwd === canonicalProject && isConfidentialPath(canonicalCwd, policy)) {
+    return '';
+  }
+  return cwd;
 }
 
 export function loadPolicy(configPath?: string): WorkerPolicyConfig {

@@ -180,3 +180,49 @@ test('buildChromeArgs 與 launchIsolatedChrome：包含反遮蔽旗標、不含 
   assert.equal(desktopBlocked.ok, false);
   assert.equal(desktopBlocked.code, 'E_SHARED_CHROME_PROFILE');
 });
+
+test('回歸測試（紅隊漏洞）：resolveEndpoint 降級讀 marker.port 必強制驗證 cdpPort，且網路超時回傳 TIMEOUT 非 OFFLINE', async () => {
+  const { root, profileDir } = makeTempProfile();
+  const guidPath = '/devtools/browser/11111111-2222-3333-4444-555555555555';
+  try {
+    // 1. Marker port mismatch against fixed policy.cdpPort must fail with E_CDP_IDENTITY_MISMATCH
+    const fixedPolicy = { ...loadPolicy(), cdpPort: 9222 };
+    fs.writeFileSync(
+      path.join(profileDir, fixedPolicy.sessionMarkerFile),
+      JSON.stringify({
+        port: 9333,
+        profileDir,
+        startedAt: new Date().toISOString(),
+        marker: fixedPolicy.sessionMarkerTag,
+        browserWsPath: guidPath,
+      }),
+      'utf8',
+    );
+    const mismatchRes = await resolveEndpoint(profileDir, fixedPolicy);
+    assert.equal(mismatchRes.ok, false);
+    if (!mismatchRes.ok) {
+      assert.equal(mismatchRes.status, 'IDENTITY_MISMATCH');
+      assert.equal(mismatchRes.code, 'E_CDP_IDENTITY_MISMATCH');
+    }
+
+    // 2. Fetch timeout must return TIMEOUT / E_CDP_TIMEOUT rather than misclassifying as CHROME_OFFLINE
+    const autoPolicy = { ...loadPolicy(), cdpPort: 0 };
+    fs.writeFileSync(path.join(profileDir, 'DevToolsActivePort'), `51234\n${guidPath}\n`, 'utf8');
+    const timeoutFetch = (async () => {
+      const err = new Error('The operation was aborted due to timeout');
+      err.name = 'TimeoutError';
+      throw err;
+    }) as unknown as typeof fetch;
+    const timeoutRes = await resolveEndpoint(profileDir, autoPolicy, {
+      timeoutMs: 50,
+      fetchImpl: timeoutFetch,
+    });
+    assert.equal(timeoutRes.ok, false);
+    if (!timeoutRes.ok) {
+      assert.equal(timeoutRes.status, 'TIMEOUT');
+      assert.equal(timeoutRes.code, 'E_CDP_TIMEOUT');
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  }
+});

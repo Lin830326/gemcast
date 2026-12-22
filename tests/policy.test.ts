@@ -12,6 +12,9 @@ import {
   isLoopbackHost,
   isSafeOutputDir,
   loadPolicy,
+  resolveDefaultStateDir,
+  resolveImplicitWorkspacePath,
+  resolveSafeDefaultOutDir,
   verifySessionMarker,
 } from '../src/policy.ts';
 
@@ -190,4 +193,39 @@ test('HourlyRateLimiter：滾動 1 小時視窗持久化計數、過期淘汰與
   } finally {
     fs.rmSync(stateDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
+});
+
+test('Plugin 路徑安全解析：裝於 ~/.gemini/config/plugins 時自動導向安全 outDir/stateDir 且不放寬顯式機密攔截', () => {
+  const policy = loadPolicy();
+  const fakePluginRoot = path.join('C:\\Users\\Demo', '.gemini', 'config', 'plugins', 'gemini-cdp-chrome-mcp');
+  const coordDir = path.join('C:\\Users\\Demo', 'AppData', 'Local', 'GeminiWorkerChrome', 'gemini-worker-state');
+
+  // 1. defaultOutDir falls back outside confidential .gemini/config
+  const safeOut = resolveSafeDefaultOutDir(policy, fakePluginRoot);
+  assert.equal(isSafeOutputDir(safeOut, policy), true);
+  assert.equal(isConfidentialPath(safeOut, policy), false);
+
+  // 2. stateDir redirects to persistent coordDir
+  const safeState = resolveDefaultStateDir(policy, coordDir, fakePluginRoot);
+  assert.equal(safeState, coordDir);
+
+  // 3. Implicit cwd === PLUGIN_ROOT neutralizes false-positive block, while explicit confidential path is STILL blocked
+  const implicitOk = resolveImplicitWorkspacePath(undefined, policy, {
+    cwd: fakePluginRoot,
+    projectRoot: fakePluginRoot,
+  });
+  assert.equal(implicitOk, '');
+  assert.equal(isConfidentialPath(implicitOk, policy), false);
+
+  const explicitConfidential = resolveImplicitWorkspacePath(fakePluginRoot, policy, {
+    cwd: fakePluginRoot,
+    projectRoot: fakePluginRoot,
+  });
+  assert.equal(isConfidentialPath(explicitConfidential, policy), true);
+
+  const nonPluginConfidentialCwd = resolveImplicitWorkspacePath(undefined, policy, {
+    cwd: path.join('C:\\Users\\Demo', '.ssh'),
+    projectRoot: fakePluginRoot,
+  });
+  assert.equal(isConfidentialPath(nonPluginConfidentialCwd, policy), true);
 });

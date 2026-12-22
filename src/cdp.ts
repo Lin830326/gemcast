@@ -36,7 +36,12 @@ export interface CdpSessionLike {
 export interface CdpClientLike {
   getVersion(timeoutMs?: number): Promise<CdpVersion>;
   listTargets(timeoutMs?: number): Promise<CdpTarget[]>;
-  newTab(url: string, allowedOrigins: string[], timeoutMs?: number): Promise<CdpTarget>;
+  newTab(
+    url: string,
+    allowedOrigins: string[],
+    timeoutMs?: number,
+    opts?: { newWindow?: boolean },
+  ): Promise<CdpTarget>;
   connectTarget(
     wsUrl: string,
     allowedOrigins: string[],
@@ -342,18 +347,23 @@ export class CdpClient implements CdpClientLike {
     url: string,
     allowedOrigins: string[],
     timeoutMs = 5_000,
+    opts?: { newWindow?: boolean },
   ): Promise<CdpTarget> {
     if (!isAllowedOrigin(url, allowedOrigins)) {
       throw new Error(`E_DISALLOWED_ORIGIN: newTab blocked for ${url}`);
     }
 
-    // Preferred: browser-level Target.createTarget in a NEW BACKGROUND WINDOW.
-    //  - background:true  => never activates the window (no OS focus steal, so Desktop
-    //    Gemini's blur-autohide overlay and the user's foreground app are untouched).
-    //  - newWindow:true   => the tab is the active tab of its own window, so it is not
-    //    "hidden" like a background tab and keeps rendering (with anti-occlusion flags).
+    // Preferred: browser-level Target.createTarget in a BACKGROUND TAB within the existing
+    // isolated Chrome window (default newWindow: false, so the desktop never spawns multiple
+    // browser windows). Anti-throttling flags + Emulation.setFocusEmulationEnabled keep
+    // inactive tabs rendering at full speed; callers may opt into newWindow: true via policy.
     try {
-      const created = await this.createBackgroundTarget(url, allowedOrigins, Math.max(timeoutMs, 5_000));
+      const created = await this.createBackgroundTarget(
+        url,
+        allowedOrigins,
+        Math.max(timeoutMs, 5_000),
+        opts?.newWindow === true,
+      );
       if (created) return created;
     } catch {
       // fall back to the legacy HTTP endpoint below
@@ -380,6 +390,7 @@ export class CdpClient implements CdpClientLike {
     url: string,
     allowedOrigins: string[],
     timeoutMs: number,
+    newWindow = false,
   ): Promise<CdpTarget | null> {
     const ver = await this.getVersion(timeoutMs);
     if (!ver.webSocketDebuggerUrl) return null;
@@ -389,7 +400,7 @@ export class CdpClient implements CdpClientLike {
       try {
         const res = await browser.send<{ targetId?: string }>(
           'Target.createTarget',
-          { url, newWindow: true, background: true },
+          { url, newWindow, background: true },
           timeoutMs,
         );
         targetId = res.targetId;
