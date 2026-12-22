@@ -327,6 +327,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((err) => {
-  process.stderr.write(`[gemini-cdp-chrome-mcp cli] ${String(err)}\n`);
+  process.stderr.write(`[gemcast cli] ${String(err)}\n`);
   process.exit(1);
 });

@@ -1,15 +1,15 @@
 {
-  "name": "gemini-cdp-chrome-mcp",
+  "name": "gemcast",
   "version": "0.2.0",
   "type": "module",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Lin830326/gemini-cdp-chrome-mcp.git"
+    "url": "https://github.com/Lin830326/gemcast.git"
   },
-  "homepage": "https://github.com/Lin830326/gemini-cdp-chrome-mcp#readme",
+  "homepage": "https://github.com/Lin830326/gemcast#readme",
   "bugs": {
-    "url": "https://github.com/Lin830326/gemini-cdp-chrome-mcp/issues"
+    "url": "https://github.com/Lin830326/gemcast/issues"
   },
   "description": "Zero-dependency local Gemini Web worker for AI agents (Claude Code, Codex, Cursor, Antigravity, Gemini CLI) — isolated Chrome CDP, deterministic browser control, and A-Lang Z3 guards.",
   "keywords": [

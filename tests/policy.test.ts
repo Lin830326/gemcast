@@ -197,7 +197,7 @@ test('HourlyRateLimiter：滾動 1 小時視窗持久化計數、過期淘汰與
 
 test('Plugin 路徑安全解析：裝於 ~/.gemini/config/plugins 時自動導向安全 outDir/stateDir 且不放寬顯式機密攔截', () => {
   const policy = loadPolicy();
-  const fakePluginRoot = path.join('C:\\Users\\Demo', '.gemini', 'config', 'plugins', 'gemini-cdp-chrome-mcp');
+  const fakePluginRoot = path.join('C:\\Users\\Demo', '.gemini', 'config', 'plugins', 'gemcast');
   const coordDir = path.join('C:\\Users\\Demo', 'AppData', 'Local', 'GeminiWorkerChrome', 'gemini-worker-state');
 
   // 1. defaultOutDir falls back outside confidential .gemini/config

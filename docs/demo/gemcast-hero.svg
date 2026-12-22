@@ -1,0 +1,333 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 380" width="1200" height="380" role="img" aria-label="Gemcast hybrid architecture: coding agent casts parallel research and red-team tasks through A-Lang Z3 and Fail-Closed DLP gates into a single isolated Chrome window, returning 0-token triaged JSON.">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#070B12"/>
+      <stop offset="55%" stop-color="#0A101C"/>
+      <stop offset="100%" stop-color="#070C15"/>
+    </linearGradient>
+    <radialGradient id="cyanGlow" cx="18%" cy="12%" r="48%">
+      <stop offset="0%" stop-color="#22D3EE" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#22D3EE" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="emeraldGlow" cx="84%" cy="90%" r="45%">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#10B981" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gateBorder" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#22D3EE" stop-opacity="0.65"/>
+      <stop offset="50%" stop-color="#10B981" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#22D3EE" stop-opacity="0.25"/>
+    </linearGradient>
+    <linearGradient id="scanGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#22D3EE" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#22D3EE" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#22D3EE" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="beamCyan" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#22D3EE"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+    <linearGradient id="beamAmber" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#22D3EE"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+    <linearGradient id="beamEmerald" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#22D3EE"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+    <pattern id="dotGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="1.5" cy="1.5" r="1" fill="#94A3B8" fill-opacity="0.14"/>
+    </pattern>
+    <clipPath id="gateClip">
+      <rect x="381" y="85" width="302" height="192" rx="13"/>
+    </clipPath>
+    <filter id="softGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="2.5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <marker id="arrowCyan" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#22D3EE"/>
+    </marker>
+    <marker id="arrowEmerald" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#10B981"/>
+    </marker>
+    <style>
+      .sans { font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Inter', Helvetica, Arial, sans-serif; }
+      .mono { font-family: 'Cascadia Code', 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace; }
+
+      .beam-fwd {
+        stroke-dasharray: 18 110;
+        stroke-dashoffset: 128;
+        animation: flowFwd 2.2s linear infinite;
+      }
+      .beam-fwd-2 {
+        stroke-dasharray: 22 140;
+        stroke-dashoffset: 162;
+        animation: flowFwd2 2.4s linear infinite;
+      }
+      .beam-fwd-2b {
+        stroke-dasharray: 22 140;
+        stroke-dashoffset: 162;
+        animation: flowFwd2 2.4s linear 0.35s infinite;
+      }
+      .beam-fwd-2c {
+        stroke-dasharray: 22 140;
+        stroke-dashoffset: 162;
+        animation: flowFwd2 2.4s linear 0.7s infinite;
+      }
+      .beam-ret {
+        stroke-dasharray: 34 260;
+        stroke-dashoffset: 294;
+        animation: flowRet 3.6s linear infinite;
+      }
+      .scan-sweep {
+        animation: scanMove 3.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      }
+      .pulse-dot {
+        animation: pulseOp 2.2s ease-in-out infinite;
+      }
+      .bar-1 { transform-box: fill-box; transform-origin: left center; animation: barPulse 4.2s ease-in-out infinite; }
+      .bar-2 { transform-box: fill-box; transform-origin: left center; animation: barPulse 4.2s ease-in-out 0.3s infinite; }
+      .bar-3 { transform-box: fill-box; transform-origin: left center; animation: barPulse 4.2s ease-in-out 0.6s infinite; }
+
+      @keyframes flowFwd {
+        from { stroke-dashoffset: 128; }
+        to   { stroke-dashoffset: 0; }
+      }
+      @keyframes flowFwd2 {
+        from { stroke-dashoffset: 162; }
+        to   { stroke-dashoffset: 0; }
+      }
+      @keyframes flowRet {
+        from { stroke-dashoffset: 294; }
+        to   { stroke-dashoffset: 0; }
+      }
+      @keyframes scanMove {
+        0%   { transform: translateY(-28px); opacity: 0; }
+        15%  { opacity: 1; }
+        85%  { opacity: 1; }
+        100% { transform: translateY(192px); opacity: 0; }
+      }
+      @keyframes pulseOp {
+        0%, 100% { opacity: 0.45; }
+        50%      { opacity: 1; }
+      }
+      @keyframes barPulse {
+        0%, 100% { transform: scaleX(0.92); opacity: 0.85; }
+        50%      { transform: scaleX(1.0); opacity: 1; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .beam-fwd, .beam-fwd-2, .beam-fwd-2b, .beam-fwd-2c, .beam-ret, .scan-sweep, .pulse-dot, .bar-1, .bar-2, .bar-3 {
+          animation: none !important;
+        }
+      }
+    </style>
+  </defs>
+
+  <!-- Canvas Background -->
+  <rect x="0.5" y="0.5" width="1199" height="379" rx="18" fill="url(#bgGrad)" stroke="#1E293B" stroke-width="1"/>
+  <rect x="1" y="1" width="1198" height="378" rx="18" fill="url(#dotGrid)"/>
+  <rect x="1" y="1" width="1198" height="378" rx="18" fill="url(#cyanGlow)"/>
+  <rect x="1" y="1" width="1198" height="378" rx="18" fill="url(#emeraldGlow)"/>
+
+  <!-- Top Header Strip -->
+  <g>
+    <!-- Geometric Gemcast Brand Emblem -->
+    <polygon points="48,22 61,29.5 61,44.5 48,52 35,44.5 35,29.5" fill="#0D1829" stroke="#22D3EE" stroke-width="1.8"/>
+    <polygon points="48,27 56,31.5 56,42.5 48,47 40,42.5 40,31.5" fill="#22D3EE" fill-opacity="0.18"/>
+    <circle cx="48" cy="37" r="3.2" fill="#22D3EE" filter="url(#softGlow)"/>
+
+    <text x="74" y="42" class="sans" font-size="21" font-weight="800" fill="#F8FAFC" letter-spacing="2.4">GEMCAST</text>
+    <line x1="204" y1="25" x2="204" y2="49" stroke="#334155" stroke-width="1.2"/>
+    <text x="218" y="41" class="sans" font-size="13.5" font-weight="500" fill="#94A3B8">Cast Heavy Thinking to Gemini Web · Keep Your Coding Agent Razor-Sharp</text>
+
+    <!-- Header Pills -->
+    <rect x="774" y="24" width="104" height="24" rx="12" fill="#0C1C28" stroke="#22D3EE" stroke-opacity="0.45"/>
+    <text x="826" y="40" text-anchor="middle" class="mono" font-size="11" font-weight="600" fill="#67E8F9">0 npm deps</text>
+
+    <rect x="888" y="24" width="136" height="24" rx="12" fill="#0B1F1C" stroke="#10B981" stroke-opacity="0.48"/>
+    <text x="956" y="40" text-anchor="middle" class="mono" font-size="11" font-weight="600" fill="#34D399">A-Lang Z3 Gate</text>
+
+    <rect x="1034" y="24" width="130" height="24" rx="12" fill="#111A2C" stroke="#475569" stroke-opacity="0.6"/>
+    <text x="1099" y="40" text-anchor="middle" class="mono" font-size="11" font-weight="600" fill="#E2E8F0">1 Window · 6 Tabs</text>
+  </g>
+
+  <line x1="36" y1="64" x2="1164" y2="64" stroke="#1E293B" stroke-width="1"/>
+
+  <!-- COLUMN 1: LOCAL CODING AGENT -->
+  <g>
+    <rect x="36" y="90" width="262" height="182" rx="14" fill="#0D1422" stroke="#26354D" stroke-width="1.2"/>
+    <!-- Card Top Header -->
+    <rect x="36" y="90" width="262" height="36" rx="14" fill="#111A2C"/>
+    <rect x="36" y="112" width="262" height="14" fill="#111A2C"/>
+    <line x1="36" y1="126" x2="298" y2="126" stroke="#1E293B" stroke-width="1"/>
+    <circle cx="53" cy="108" r="4" fill="#22D3EE" class="pulse-dot"/>
+    <text x="65" y="112" class="mono" font-size="11.5" font-weight="700" fill="#F1F5F9" letter-spacing="0.8">LOCAL CODING AGENT</text>
+
+    <text x="52" y="147" class="sans" font-size="12" font-weight="600" fill="#CBD5E1">Antigravity · Claude Code · Codex</text>
+
+    <!-- Mini Terminal Box -->
+    <rect x="50" y="158" width="234" height="78" rx="8" fill="#070B12" stroke="#1E293B" stroke-width="1"/>
+    <text x="60" y="177" class="mono" font-size="10.8" fill="#67E8F9">$ gemcast bundle --root ./app</text>
+    <text x="60" y="196" class="mono" font-size="10.8" fill="#CBD5E1">$ gemini_ask_batch <tspan fill="#F59E0B">--tabs 3</tspan></text>
+    <text x="60" y="215" class="mono" font-size="10.8" fill="#34D399">← triage.json (5.1 KB · 4 bugs)</text>
+    <text x="60" y="229" class="mono" font-size="9.5" fill="#64748B">0 browser tokens spent in agent</text>
+
+    <!-- Bottom Badge -->
+    <circle cx="56" cy="254" r="3.5" fill="#10B981"/>
+    <text x="66" y="258" class="mono" font-size="10.5" fill="#94A3B8">Surgical Edits · Tests · Git</text>
+  </g>
+
+  <!-- CONNECTOR 1: LEFT -> CENTER -->
+  <g>
+    <path d="M 298 180 L 372 180" fill="none" stroke="#1E3A5F" stroke-width="2.2" marker-end="url(#arrowCyan)"/>
+    <path d="M 298 180 L 372 180" fill="none" stroke="url(#beamCyan)" stroke-width="2.6" stroke-linecap="round" class="beam-fwd" filter="url(#softGlow)"/>
+    <rect x="306" y="153" width="66" height="19" rx="9" fill="#091322" stroke="#22D3EE" stroke-opacity="0.35"/>
+    <text x="339" y="166" text-anchor="middle" class="mono" font-size="9.5" font-weight="600" fill="#67E8F9">MCP Stdio</text>
+  </g>
+
+  <!-- COLUMN 2: GEMCAST Z3 & DLP GATE -->
+  <g>
+    <rect x="380" y="84" width="304" height="194" rx="14" fill="#0E1726" stroke="url(#gateBorder)" stroke-width="1.5"/>
+
+    <!-- Animated subtle DLP scan beam clipped inside gate -->
+    <g clip-path="url(#gateClip)">
+      <rect x="380" y="84" width="304" height="28" fill="url(#scanGrad)" class="scan-sweep"/>
+    </g>
+
+    <!-- Gate Header -->
+    <text x="398" y="108" class="mono" font-size="11.5" font-weight="700" fill="#22D3EE" letter-spacing="1.1">GEMCAST SECURITY GATE</text>
+    <rect x="580" y="94" width="88" height="20" rx="10" fill="#0A221D" stroke="#10B981" stroke-opacity="0.5"/>
+    <text x="624" y="107.5" text-anchor="middle" class="mono" font-size="9.8" font-weight="700" fill="#34D399">FAIL-CLOSED</text>
+    <line x1="396" y1="120" x2="668" y2="120" stroke="#1E293B" stroke-width="1"/>
+
+    <!-- Row 1: A-Lang Z3 -->
+    <rect x="396" y="130" width="272" height="34" rx="8" fill="#09101C" stroke="#1E293B"/>
+    <circle cx="412" cy="147" r="6.5" fill="#0B2A22" stroke="#10B981" stroke-width="1.2"/>
+    <path d="M 409 147 L 411.2 149.3 L 415.5 144.8" fill="none" stroke="#34D399" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="427" y="144.5" class="sans" font-size="11.5" font-weight="700" fill="#F1F5F9">A-Lang Z3 Guard</text>
+    <text x="427" y="158" class="mono" font-size="9.6" fill="#64748B">dispatch_guard · tab &amp; rate limits</text>
+    <text x="658" y="144.5" text-anchor="end" class="mono" font-size="9.8" font-weight="700" fill="#34D399">PROVEN</text>
+
+    <!-- Row 2: Fail-Closed DLP -->
+    <rect x="396" y="172" width="272" height="34" rx="8" fill="#09101C" stroke="#1E293B"/>
+    <circle cx="412" cy="189" r="6.5" fill="#0B2A22" stroke="#10B981" stroke-width="1.2"/>
+    <path d="M 409 189 L 411.2 191.3 L 415.5 186.8" fill="none" stroke="#34D399" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="427" y="186.5" class="sans" font-size="11.5" font-weight="700" fill="#F1F5F9">DLP Bundler + SHA-256</text>
+    <text x="427" y="200" class="mono" font-size="9.6" fill="#64748B">0 secrets · IPs &amp; paths redacted</text>
+    <text x="658" y="186.5" text-anchor="end" class="mono" font-size="9.8" font-weight="700" fill="#67E8F9">425 ms</text>
+
+    <!-- Row 3: 0-Token Projector -->
+    <rect x="396" y="214" width="272" height="34" rx="8" fill="#09101C" stroke="#1E293B"/>
+    <circle cx="412" cy="231" r="6.5" fill="#0B2A22" stroke="#10B981" stroke-width="1.2"/>
+    <path d="M 409 231 L 411.2 233.3 L 415.5 228.8" fill="none" stroke="#34D399" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="427" y="228.5" class="sans" font-size="11.5" font-weight="700" fill="#F1F5F9">0-Token Report Projector</text>
+    <text x="427" y="242" class="mono" font-size="9.6" fill="#64748B">16.6 KB → 5.1 KB · anti-injection</text>
+    <text x="658" y="228.5" text-anchor="end" class="mono" font-size="9.8" font-weight="700" fill="#F59E0B">-69.1%</text>
+
+    <!-- Gate Footer -->
+    <text x="532" y="266" text-anchor="middle" class="mono" font-size="9.8" fill="#94A3B8">Isolated Profile · GUID Bound · FileLease Fencing</text>
+  </g>
+
+  <!-- CONNECTOR 2: 3 CURVED BEZIER CAST BEAMS (CENTER -> RIGHT) -->
+  <g>
+    <!-- Base Tracks -->
+    <path d="M 684 166 C 724 166, 728 156, 766 156" fill="none" stroke="#1E3A5F" stroke-width="2" marker-end="url(#arrowCyan)"/>
+    <path d="M 684 182 C 726 182, 728 196, 766 196" fill="none" stroke="#2D2A1E" stroke-width="2" marker-end="url(#arrowCyan)"/>
+    <path d="M 684 198 C 724 198, 728 236, 766 236" fill="none" stroke="#13382E" stroke-width="2" marker-end="url(#arrowCyan)"/>
+
+    <!-- Animated Signal Beams -->
+    <path d="M 684 166 C 724 166, 728 156, 766 156" fill="none" stroke="url(#beamCyan)" stroke-width="2.6" stroke-linecap="round" class="beam-fwd-2" filter="url(#softGlow)"/>
+    <path d="M 684 182 C 726 182, 728 196, 766 196" fill="none" stroke="url(#beamAmber)" stroke-width="2.6" stroke-linecap="round" class="beam-fwd-2b" filter="url(#softGlow)"/>
+    <path d="M 684 198 C 724 198, 728 236, 766 236" fill="none" stroke="url(#beamEmerald)" stroke-width="2.6" stroke-linecap="round" class="beam-fwd-2c" filter="url(#softGlow)"/>
+
+    <!-- Cast Pill -->
+    <rect x="696" y="121" width="64" height="19" rx="9" fill="#091322" stroke="#22D3EE" stroke-opacity="0.4"/>
+    <text x="728" y="134" text-anchor="middle" class="mono" font-size="9.5" font-weight="700" fill="#67E8F9">3x CAST</text>
+  </g>
+
+  <!-- COLUMN 3: SINGLE ISOLATED CHROME WINDOW (3 PARALLEL TABS) -->
+  <g>
+    <rect x="772" y="80" width="392" height="202" rx="14" fill="#0D1422" stroke="#283852" stroke-width="1.3"/>
+
+    <!-- Browser Chrome Top Bar -->
+    <rect x="772" y="80" width="392" height="34" rx="14" fill="#131E31"/>
+    <rect x="772" y="100" width="392" height="14" fill="#131E31"/>
+    <circle cx="790" cy="97" r="4.2" fill="#F43F5E" fill-opacity="0.8"/>
+    <circle cx="804" cy="97" r="4.2" fill="#F59E0B" fill-opacity="0.8"/>
+    <circle cx="818" cy="97" r="4.2" fill="#10B981" fill-opacity="0.8"/>
+
+    <!-- Address / Lock Pill -->
+    <rect x="832" y="87" width="150" height="20" rx="6" fill="#09101C" stroke="#1E293B"/>
+    <text x="907" y="100.5" text-anchor="middle" class="mono" font-size="10" fill="#94A3B8">gemini.google.com</text>
+
+    <!-- Single Window Badge -->
+    <rect x="992" y="87" width="160" height="20" rx="10" fill="#0B2230" stroke="#22D3EE" stroke-opacity="0.45"/>
+    <text x="1072" y="100.5" text-anchor="middle" class="mono" font-size="9.6" font-weight="700" fill="#67E8F9">1 WINDOW · 3 TABS</text>
+
+    <!-- 3 Browser Tabs Strip -->
+    <rect x="772" y="114" width="392" height="24" fill="#0B121F"/>
+    <line x1="772" y1="138" x2="1164" y2="138" stroke="#1E293B" stroke-width="1"/>
+
+    <rect x="782" y="118" width="118" height="20" rx="5" fill="#142338" stroke="#22D3EE" stroke-opacity="0.45"/>
+    <circle cx="793" cy="128" r="3" fill="#22D3EE"/>
+    <text x="802" y="131.5" class="mono" font-size="9.5" font-weight="600" fill="#E2E8F0">Tab 1 · Security</text>
+
+    <rect x="907" y="118" width="122" height="20" rx="5" fill="#191D2D" stroke="#F59E0B" stroke-opacity="0.45"/>
+    <circle cx="918" cy="128" r="3" fill="#F59E0B"/>
+    <text x="927" y="131.5" class="mono" font-size="9.5" font-weight="600" fill="#E2E8F0">Tab 2 · Race/CB</text>
+
+    <rect x="1036" y="118" width="118" height="20" rx="5" fill="#112224" stroke="#10B981" stroke-opacity="0.45"/>
+    <circle cx="1047" cy="128" r="3" fill="#10B981"/>
+    <text x="1056" y="131.5" class="mono" font-size="9.5" font-weight="600" fill="#E2E8F0">Tab 3 · Sockets</text>
+
+    <!-- Parallel Worker Lane 1 -->
+    <rect x="786" y="146" width="364" height="32" rx="7" fill="#09101C" stroke="#1E293B"/>
+    <text x="798" y="160" class="sans" font-size="11" font-weight="700" fill="#E2E8F0">Security &amp; SSRF Red-Team</text>
+    <text x="1138" y="160" text-anchor="end" class="mono" font-size="9.8" font-weight="700" fill="#34D399">DONE · 2.8K</text>
+    <rect x="798" y="167" width="340" height="4.5" rx="2.2" fill="#162235"/>
+    <rect x="798" y="167" width="340" height="4.5" rx="2.2" fill="#22D3EE" class="bar-1"/>
+
+    <!-- Parallel Worker Lane 2 -->
+    <rect x="786" y="185" width="364" height="32" rx="7" fill="#09101C" stroke="#1E293B"/>
+    <text x="798" y="199" class="sans" font-size="11" font-weight="700" fill="#E2E8F0">Concurrency &amp; Circuit Breaker</text>
+    <text x="1138" y="199" text-anchor="end" class="mono" font-size="9.8" font-weight="700" fill="#34D399">DONE · 5.1K</text>
+    <rect x="798" y="206" width="340" height="4.5" rx="2.2" fill="#162235"/>
+    <rect x="798" y="206" width="340" height="4.5" rx="2.2" fill="#F59E0B" class="bar-2"/>
+
+    <!-- Parallel Worker Lane 3 -->
+    <rect x="786" y="224" width="364" height="32" rx="7" fill="#09101C" stroke="#1E293B"/>
+    <text x="798" y="238" class="sans" font-size="11" font-weight="700" fill="#E2E8F0">HTTP Keep-Alive &amp; Resource Leaks</text>
+    <text x="1138" y="238" text-anchor="end" class="mono" font-size="9.8" font-weight="700" fill="#34D399">DONE · 5.0K</text>
+    <rect x="798" y="245" width="340" height="4.5" rx="2.2" fill="#162235"/>
+    <rect x="798" y="245" width="340" height="4.5" rx="2.2" fill="#10B981" class="bar-3"/>
+
+    <!-- Window Footer -->
+    <text x="968" y="272" text-anchor="middle" class="mono" font-size="9.6" fill="#94A3B8">Background Tabs · Zero Focus Steal · Desktop Gemini Safe</text>
+  </g>
+
+  <!-- RETURN ARC: RIGHT -> LOCAL AGENT -->
+  <g>
+    <path d="M 968 282 C 968 316, 932 320, 860 320 L 236 320 C 180 320, 167 312, 167 278"
+          fill="none" stroke="#113A2F" stroke-width="2.2" marker-end="url(#arrowEmerald)"/>
+    <path d="M 968 282 C 968 316, 932 320, 860 320 L 236 320 C 180 320, 167 312, 167 278"
+          fill="none" stroke="#10B981" stroke-width="2.6" stroke-linecap="round" class="beam-ret" filter="url(#softGlow)"/>
+
+    <!-- Centered Return Pill -->
+    <rect x="310" y="306" width="516" height="27" rx="13.5" fill="#0A1A18" stroke="#10B981" stroke-opacity="0.65"/>
+    <circle cx="330" cy="319.5" r="3.8" fill="#34D399"/>
+    <text x="576" y="323.5" text-anchor="middle" class="mono" font-size="10.8" font-weight="700" fill="#6EE7B7">0-Token triage.json · -69% to -91% Context · 4 Real Bugs Caught</text>
+  </g>
+
+  <!-- BOTTOM PROOF TELEMETRY STRIP -->
+  <line x1="36" y1="346" x2="1164" y2="346" stroke="#1E293B" stroke-width="1"/>
+  <g class="mono" font-size="10.8" fill="#94A3B8">
+    <text x="150" y="366" text-anchor="middle"><tspan fill="#34D399" font-weight="700">81 / 81</tspan> Tests Pass</text>
+    <text x="410" y="366" text-anchor="middle"><tspan fill="#67E8F9" font-weight="700">100 / 100</tspan> AGY Doctor</text>
+    <text x="680" y="366" text-anchor="middle"><tspan fill="#F59E0B" font-weight="700">27 ms</tspan> Local Projection</text>
+    <text x="975" y="366" text-anchor="middle"><tspan fill="#E2E8F0" font-weight="700">Node &gt;= 24</tspan> Native TypeScript</text>
+  </g>
+</svg>

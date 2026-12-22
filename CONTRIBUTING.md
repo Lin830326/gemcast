@@ -1,6 +1,6 @@
-# Contributing to `gemini-cdp-chrome-mcp`
+# Contributing to `gemcast`
 
-Thank you for your interest in contributing! `gemini-cdp-chrome-mcp` prioritizes **minimalism, zero supply-chain bloat, and provable safety invariants**.
+Thank you for your interest in contributing! `gemcast` (formerly `gemini-cdp-chrome-mcp`) prioritizes **minimalism, zero supply-chain bloat, and provable safety invariants**.
 
 ## Prerequisites
 

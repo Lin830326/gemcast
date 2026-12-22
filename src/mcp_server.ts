@@ -490,7 +490,7 @@ export async function serveStdio(
             writeJsonLine(resp);
           }
         } catch (err) {
-          process.stderr.write(`[gemini-cdp-chrome-mcp] unhandled error: ${String(err)}\n`);
+          process.stderr.write(`[gemcast] unhandled error: ${String(err)}\n`);
           if (msg.id !== undefined) {
             writeJsonLine({
               jsonrpc: '2.0',
@@ -530,7 +530,7 @@ export async function serveStdio(
       const heartbeatTimer =
         progressToken !== undefined
           ? setInterval(() => {
-              emitProgress({ progress: progressSeq + 1, message: 'gemini-cdp-chrome-mcp 執行中...' });
+              emitProgress({ progress: progressSeq + 1, message: 'gemcast 執行中...' });
             }, heartbeatMs)
           : null;
       heartbeatTimer?.unref?.();
@@ -545,7 +545,7 @@ export async function serveStdio(
             writeJsonLine(resp);
           }
         } catch (err) {
-          process.stderr.write(`[gemini-cdp-chrome-mcp] unhandled error: ${String(err)}\n`);
+          process.stderr.write(`[gemcast] unhandled error: ${String(err)}\n`);
           if (msg.id !== undefined && !controller.signal.aborted) {
             writeJsonLine({
               jsonrpc: '2.0',
@@ -580,7 +580,7 @@ if (isMain) {
     const worker = new GeminiWorker();
     await serveStdio(worker);
   } catch (err) {
-    process.stderr.write(`[gemini-cdp-chrome-mcp] startup failed: ${String(err)}\n`);
+    process.stderr.write(`[gemcast] startup failed: ${String(err)}\n`);
     process.exit(1);
   }
 }

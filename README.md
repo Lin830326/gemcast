@@ -1,8 +1,8 @@
 <div align="center">
 
-<h1>gemini-cdp-chrome-mcp</h1>
+<h1>gemcast</h1>
 
-<p><b>Delegate tasks to Gemini Web over MCP or CLI using a dedicated Chrome profile and zero external npm dependencies.</b></p>
+<p><b>Cast heavy research, 3-way red-teaming, docs, and visuals to Gemini Web over MCP, CLI, or a native Antigravity plugin — single isolated Chrome window, A-Lang Z3 guards, and zero external npm dependencies.</b></p>
 
 <p>
   <a href="#responsible-use"><b>Responsible use</b></a> ·
@@ -14,30 +14,36 @@
 </p>
 
 <p>
-  <a href="https://github.com/Lin830326/gemini-cdp-chrome-mcp/releases/latest"><img src="https://img.shields.io/github/v/release/Lin830326/gemini-cdp-chrome-mcp?color=0b7285" alt="Latest Release"/></a>
+  <a href="https://github.com/Lin830326/gemcast/releases/latest"><img src="https://img.shields.io/github/v/release/Lin830326/gemcast?color=0b7285" alt="Latest Release"/></a>
   <a href="package.json"><img src="https://img.shields.io/badge/Node-%3E%3D24-339933?logo=node.js&logoColor=white" alt="Node >= 24"/></a>
   <a href="package.json"><img src="https://img.shields.io/badge/Deps-0%20npm-0b7285" alt="Zero npm Dependencies"/></a>
-  <a href="src/mcp_server.ts"><img src="https://img.shields.io/badge/Transport-MCP%20Stdio%20%2B%20CLI-blue" alt="Transport: MCP Stdio + CLI"/></a>
+  <a href="src/mcp_server.ts"><img src="https://img.shields.io/badge/Transport-MCP%20Stdio%20%2B%20CLI%20%2B%20AGY%20Plugin-blue" alt="Transport: MCP Stdio + CLI + AGY Plugin"/></a>
   <a href="https://github.com/Lin830326/alang"><img src="https://img.shields.io/badge/Specs-A--Lang%20%CE%A9-118d4f" alt="Specs: A-Lang Omega"/></a>
-  <a href="https://github.com/Lin830326/gemini-cdp-chrome-mcp/actions/workflows/ci.yml"><img src="https://github.com/Lin830326/gemini-cdp-chrome-mcp/actions/workflows/ci.yml/badge.svg" alt="CI"/></a>
+  <a href="https://github.com/Lin830326/gemcast/actions/workflows/ci.yml"><img src="https://github.com/Lin830326/gemcast/actions/workflows/ci.yml/badge.svg" alt="CI"/></a>
 </p>
 
 <p>
-  <a href="https://youtu.be/KEKe5_A_5Hk">
-    <img src="https://i.ytimg.com/vi/KEKe5_A_5Hk/maxresdefault.jpg" width="560" alt="Watch Antigravity test dark mode while Gemini on the web drafts the announcement"><br>
-    <b>▶ Watch the 2-minute demo on YouTube</b>
-  </a>
+  <img src="docs/demo/gemcast-hero.svg" width="100%" alt="Gemcast hybrid architecture: local coding agent casts parallel tasks through A-Lang Z3 and Fail-Closed DLP gates into a single isolated Chrome window, returning 0-token triaged JSON."/>
+</p>
+
+<p>
+  <img src="docs/demo/gemcast-demo.gif" width="768" alt="Gemcast 16-second Screen-Studio workflow demo: live Antigravity typing, Fail-Closed DLP bundler, A-Lang Z3 3-way parallel cast to 1 Chrome window, live Gemini Web streaming, 0-token projection (-69.1%), surgical diff & diagram"/><br/>
+  <sub>
+    Full 1280×720 30fps H.264 MP4: <a href="docs/demo/gemcast-demo.mp4"><code>docs/demo/gemcast-demo.mp4</code></a> ·
+    Animated SVG: <a href="docs/demo/gemcast-hero.svg"><code>docs/demo/gemcast-hero.svg</code></a> ·
+    <a href="https://youtu.be/KEKe5_A_5Hk"><b>▶ Watch the 2-minute YouTube walkthrough</b></a>
+  </sub>
 </p>
 
 </div>
 
 ---
 
-**gemini-cdp-chrome-mcp** lets tools such as Antigravity, Claude Code, Codex CLI, Cursor and Gemini CLI delegate research, drafting, image generation and presentation work to Gemini Web over MCP. You can also use the CLI directly.
+**gemcast** *(formerly `gemini-cdp-chrome-mcp`)* lets coding agents such as Google Antigravity, Claude Code, Codex CLI, Cursor and Gemini CLI cast architecture reviews, 3-way parallel red-teaming, drafting, image generation and presentation work to Gemini Web over MCP, CLI, or a native Antigravity plugin.
 
-**Give this to your coding agent** (Claude Code, Cursor, Codex, Antigravity, Gemini CLI):
+**Give this to your coding agent** (Antigravity, Claude Code, Cursor, Codex, Gemini CLI):
 
-> Clone `https://github.com/Lin830326/gemini-cdp-chrome-mcp`, run `npm test` (67 tests, Node >= 24, 0 npm deps) and `node src/cli.ts policy-check`, then mount `src/mcp_server.ts` as a stdio MCP server and call `gemini_health` to verify your isolated Chrome profile.
+> Clone `https://github.com/Lin830326/gemcast`, run `npm test` (81 tests, Node >= 24, 0 npm deps) and `node src/cli.ts policy-check`, then install the native Antigravity plugin (`npm run plugin:build` + `agy plugin install ./plugin`) or mount `src/mcp_server.ts` as a stdio MCP server and call `gemini_health` to verify your isolated Chrome profile.
 
 > [!IMPORTANT]
 > **Browser control runs locally. Prompts and attachments go to Google.** Node.js connects to a dedicated Chrome profile over loopback. Tab control and polling require no model inference, but your agent and Gemini may still count usage. Read the [responsible use guidelines](#responsible-use) before sending data.
@@ -73,9 +79,9 @@ For high-volume batches, commercial integrations or unattended jobs, evaluate th
 Needs **Node >= 24** and **Google Chrome** (no `npm install` required; `alang` on `PATH` is optional unless modifying `specs/worker_guard.alang`).
 
 ```bash
-# 1. Clone and run all 67 tests (Z3-generated guards, coordination/chaos, endpoint identity, mock CDP/WS, worker, MCP stdio & architecture purity)
-git clone https://github.com/Lin830326/gemini-cdp-chrome-mcp.git
-cd gemini-cdp-chrome-mcp
+# 1. Clone and run all 81 tests (Z3-generated guards, DLP bundler, 0-token projector, coordination/chaos, endpoint identity, mock CDP/WS, worker, MCP stdio & architecture purity)
+git clone https://github.com/Lin830326/gemcast.git
+cd gemcast
 npm test
 node src/cli.ts policy-check
 
@@ -98,8 +104,15 @@ node src/cli.ts ask --attach ./README.md --prompt "List the top 3 architectural 
 # Switch model tier or generate high-res visuals (saved automatically as .md + .png)
 node src/cli.ts ask --surface chat --model thinking --mode image --prompt "Draw a 16:9 architecture diagram..." --out ./out
 
-# Run 2–3 independent tasks concurrently on separate locked tabs
-node src/cli.ts batch --file tasks.json --concurrency 2
+# Fail-Closed DLP bundle + SHA-256 anti-TOCTOU verify before attaching code
+node src/cli.ts bundle --root ./my-app --out ./out/bundle
+node src/cli.ts bundle-verify --manifest ./out/bundle/manifest.json
+
+# Run 2–3 independent red-team tasks concurrently in ONE Chrome window (background tabs)
+node src/cli.ts batch --file tasks.json --concurrency 3
+
+# 0-Token local report projection (deduplicate + quarantine prompt injection, -69% to -91% bytes)
+node src/cli.ts project --in ./out/redteam-a.md ./out/redteam-b.md ./out/redteam-c.md --out ./out/triage.json
 
 # Harvest an existing Gemini Web tab (Markdown + images + generated .pptx/.pdf exports)
 node src/cli.ts export --scope latest --out ./out
@@ -130,7 +143,7 @@ Inside [`GeminiWorker`](src/gemini_adapter.ts), every request flows through a **
 ```
 
 <p align="center">
-  <img src="docs/assets/architecture.png" alt="Slide 1: gemini-cdp-chrome-mcp Architecture (Whiteboard)" width="100%" />
+  <img src="docs/assets/architecture.png" alt="Slide 1: gemcast Architecture (Whiteboard)" width="100%" />
 </p>
 
 <p align="center">
@@ -152,31 +165,40 @@ Inside [`GeminiWorker`](src/gemini_adapter.ts), every request flows through a **
 | **Zero-Dependency CDP Client** | [`cdp.ts`](src/cdp.ts) | Native Node 24 `fetch` + `WebSocket` Chrome DevTools Protocol client with loopback enforcement, allowlisted `navigate()`, `DOM.setFileInputFiles`, and clean WS shutdown |
 | **Deterministic Gemini Adapter** | [`gemini_adapter.ts`](src/gemini_adapter.ts) / [`selectors.json`](config/selectors.json) | Multi-tab `sessionKey` / `busyTargetIds` locking, `submitChain` mutex, `askBatch` (max 3 concurrent), model/surface/tool switching, GFM DOM serializer, `<canvas>` blob image extractor, and `Page.setDownloadBehavior` `.pptx`/`.pdf` harvester |
 | **Output Quarantine & Sanitizer** | [`sanitizer.ts`](src/sanitizer.ts) | Strips `<script>`, `<iframe>`, control & zero-width/bidi chars; writes `untrusted_external_reference` YAML frontmatter and `[UNTRUSTED_GEMINI_WEB_OUTPUT]` envelopes validated by `output_guard` |
-| **Dual Entrypoints (MCP + CLI)** | [`mcp_server.ts`](src/mcp_server.ts) / [`cli.ts`](src/cli.ts) | Zero-dep JSON-RPC 2.0 Stdio MCP server exposing 5 lean tools (`gemini_health`, `gemini_ask`, `gemini_ask_batch`, `gemini_export_current`, `gemini_probe`) + matching CLI |
+| **Fail-Closed DLP Bundler & 0-Token Projector** | [`bundler.ts`](src/bundler.ts) / [`projector.ts`](src/projector.ts) | `git ls-files` allowlist, secret/entropy fail-closed blocking, RFC1918 & home-path redaction, SHA-256 anti-TOCTOU manifests, and deterministic 0-token consensus triage (`-69%` to `-91%` context) |
+| **Dual Entrypoints (MCP + CLI + AGY Plugin)** | [`mcp_server.ts`](src/mcp_server.ts) / [`cli.ts`](src/cli.ts) / [`build-plugin.mjs`](scripts/build-plugin.mjs) | Zero-dep JSON-RPC 2.0 Stdio MCP server exposing 5 lean tools (`gemini_health`, `gemini_ask`, `gemini_ask_batch`, `gemini_export_current`, `gemini_probe`), CLI, and native Antigravity plugin bundler |
 | **Isolated Launchers & Skill** | [`start-worker-chrome.ps1`](scripts/start-worker-chrome.ps1) / [`start-worker-chrome.sh`](scripts/start-worker-chrome.sh) / [`SKILL.md`](skill/SKILL.md) | Cross-platform isolated Chrome launchers (hard-blocking daily profiles) + progressive-disclosure Agent Skill with auto-routing rules |
 
 ---
 
-## MCP & CLI integration
+## MCP, CLI & Native Antigravity Plugin integration
 
-If your client already runs `node` with `src/mcp_server.ts`, keep that path. If you use the package binaries, update your existing entry to `gemini-cdp-chrome-mcp` for the CLI or `gemini-cdp-chrome-mcp-server` for the MCP server. Register the server only once.
+For **Google Antigravity**, build and install `gemcast` as a native plugin (bundles MCP server + skill + rules under `plugin/`):
 
-`gemini-cdp-chrome-mcp` exposes only **5 compact MCP tools** to keep your orchestrator's context window minimal:
+```bash
+npm run plugin:build
+agy plugin validate ./plugin --strict
+agy plugin install ./plugin
+```
+
+If your client already runs `node` with `src/mcp_server.ts`, keep that path. Package binaries expose `gemcast` / `gemcast-server` (with legacy aliases `gemini-cdp-chrome-mcp` / `gemini-cdp-chrome-mcp-server`). Register the server only once.
+
+`gemcast` exposes only **5 compact MCP tools** to keep your orchestrator's context window minimal:
 - `gemini_health` — Check isolated Chrome, login readiness, and the remaining local dispatch count.
 - `gemini_ask` — Dispatch a prompt (`surface`, `mode`, `model`, `thinkingLevel`, `attachPaths`, `sessionKey`, `newChat`) and save `.md` + images + exported files.
-- `gemini_ask_batch` — Run multiple independent tasks concurrently across separate locked tabs (up to 3 concurrent).
+- `gemini_ask_batch` — Run multiple independent tasks concurrently across separate locked tabs in ONE Chrome window (up to 3 concurrent, `maxTabs: 6` pool).
 - `gemini_export_current` — Harvest the current tab (`latest` or `all`) without sending a new prompt.
 - `gemini_probe` — Read-only selector calibration check against `config/selectors.json`.
 
-Add to **Google Antigravity** (`~/.gemini/config/mcp_config.json`), **Claude Code** (`~/.claude.json`), **Gemini CLI** (`~/.gemini/settings.json`), or **Cursor** (`.cursor/mcp.json`):
+Add to **Claude Code** (`~/.claude.json`), **Gemini CLI** (`~/.gemini/settings.json`), **Cursor** (`.cursor/mcp.json`), or standalone **Antigravity** (`~/.gemini/config/mcp_config.json`):
 
 ```json
 {
   "mcpServers": {
-    "gemini-cdp-chrome-mcp": {
+    "gemcast": {
       "command": "node",
       "args": [
-        "/path/to/gemini-cdp-chrome-mcp/src/mcp_server.ts"
+        "/path/to/gemcast/src/mcp_server.ts"
       ]
     }
   }
@@ -186,18 +208,18 @@ Add to **Google Antigravity** (`~/.gemini/config/mcp_config.json`), **Claude Cod
 For **OpenAI Codex CLI** (`~/.codex/config.toml`):
 
 ```toml
-[mcp_servers.gemini-cdp-chrome-mcp]
+[mcp_servers.gemcast]
 command = "node"
-args = ["/path/to/gemini-cdp-chrome-mcp/src/mcp_server.ts"]
+args = ["/path/to/gemcast/src/mcp_server.ts"]
 ```
 
-*(On Windows JSON/TOML configs, escape backslashes, e.g. `"C:\\path\\to\\gemini-cdp-chrome-mcp\\src\\mcp_server.ts"`.)*
+*(On Windows JSON/TOML configs, escape backslashes, e.g. `"C:\\path\\to\\gemcast\\src\\mcp_server.ts"`.)*
 
 ---
 
-## When to reach for gemini-cdp-chrome-mcp
+## When to reach for gemcast
 
-| Situation | How gemini-cdp-chrome-mcp helps |
+| Situation | How gemcast helps |
 |---|---|
 | Saving main coding-agent tokens on research, drafting, or visuals | Runs browser control & polling in pure Node.js (`0` browser LLM tokens) and returns only compact file paths + previews |
 | Refusing to trust third-party Chrome extensions on your daily browser | Zero external npm dependencies, 100% auditable source, and dedicated `GeminiWorkerChrome` profile |
@@ -214,8 +236,9 @@ args = ["/path/to/gemini-cdp-chrome-mcp/src/mcp_server.ts"]
 | `npm run spec:check` | Verify [`specs/worker_guard.alang`](specs/worker_guard.alang) with `alang check --z3 --strict` |
 | `npm run spec:build` | Compile [`specs/worker_guard.alang`](specs/worker_guard.alang) to [`generated/worker_guard.ts`](generated/worker_guard.ts) + [`generated/worker_guard.test.ts`](generated/worker_guard.test.ts) |
 | `npm run spec:cas:status` | Inspect committed `worker_policy` epoch & Merkle integrity in `.alang-cas` |
-| `npm test` | Run all 9 `node:test` suites (67 tests: Z3 guards, policy, sanitizer, coordination/chaos, endpoint/launcher, mock CDP/WS, worker, concurrent MCP stdio & architecture/hygiene checks) |
-| `npm run cli` | Run `src/cli.ts` (`launch`, `doctor`, `health`, `probe`, `policy-check`, `ask`, `batch`, `export`) |
+| `npm test` | Run all 10 `node:test` suites (81 tests: Z3 guards, DLP bundler, 0-token projector, policy, sanitizer, coordination/chaos, endpoint/launcher, mock CDP/WS, worker, concurrent MCP stdio & architecture/hygiene checks) |
+| `npm run cli` | Run `src/cli.ts` (`launch`, `doctor`, `health`, `probe`, `policy-check`, `bundle`, `bundle-verify`, `project`, `ask`, `batch`, `export`) |
+| `npm run plugin:build` | Package the native Google Antigravity plugin into `./plugin` (`gemcast` + `gemcast-cdp`) |
 | `npm run mcp` | Start the zero-dependency JSON-RPC 2.0 Stdio MCP server |
 
 - Security Policy & Threat Model: [`SECURITY.md`](SECURITY.md)
@@ -238,6 +261,6 @@ Part of the **A-Lang Ω** deterministic AI engineering toolchain led by **[State
 | **[AGY Doctor](https://github.com/Lin830326/agy-doctor)** | Zero-dependency single-binary Go diagnostic toolkit and embedded SEP-1865 MCP App side pane under Z3 `doctor_gate`. |
 | **[UI Geometry Audit](https://github.com/Lin830326/ui-geometry-audit)** | Zero-dep, screenshot-free Chrome CDP DOM geometry & causal functional auditor (`15` rules / `23` invariants) with optional `specs/*.alang` gates. |
 | **[Architect Skill](https://github.com/Lin830326/architect-skill)** | Multi-agent `SKILL.md` for adversarial architecture & security reviews (`41.4% → 0.0%` bypass rate) with optional A-Lang Ω Z3 proof offloading. |
-| **Gemini CDP Chrome MCP** *(this repo)* | 0-browser-token local Chrome CDP worker MCP paired with A-Lang Z3 dispatch/output verification guards. |
+| **Gemcast** *(this repo, formerly `gemini-cdp-chrome-mcp`)* | 0-browser-token single-window Chrome CDP cast MCP & native AGY plugin with Fail-Closed DLP bundler, 0-token projector, and A-Lang Z3 guards. |
 | **[Eng Toolkit](https://github.com/Lin830326/eng-toolkit)** | Unit-checked, reproducible multi-domain engineering calculation MCP server. |
 | **[Tactile HTML Editor](https://github.com/Lin830326/tactile-html-editor)** | Single-file, offline human-AI co-editing HTML table workbench with full provenance tracking. |

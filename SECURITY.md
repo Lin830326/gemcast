@@ -1,6 +1,6 @@
 # Security policy
 
-`gemini-cdp-chrome-mcp` controls a dedicated Chrome profile from a local Node.js process. It automates the consumer Gemini website. It has no authority to grant access to Google services or certify compliance with their terms.
+`gemcast` (formerly `gemini-cdp-chrome-mcp`) controls a dedicated Chrome profile from a local Node.js process. It automates the consumer Gemini website. It has no authority to grant access to Google services or certify compliance with their terms.
 
 ## Before you connect
 

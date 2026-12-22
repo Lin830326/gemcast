@@ -1,8 +1,8 @@
 <div align="center">
 
-<h1>gemini-cdp-chrome-mcp</h1>
+<h1>gemcast</h1>
 
-<p><b>透過 MCP 或 CLI 將任務交給網頁版 Gemini。使用獨立的 Chrome 設定檔，無須安裝額外的 npm 套件。</b></p>
+<p><b>透過原生 Antigravity Plugin、MCP 或 CLI 將架構設計、3 路平行紅隊審查、撰稿與生圖投射給網頁版 Gemini — 單一隔離 Chrome 視窗、A-Lang Z3 閘門、零外部 npm 依賴。</b></p>
 
 <p>
   <a href="#使用準則"><b>使用準則</b></a> ·
@@ -14,30 +14,36 @@
 </p>
 
 <p>
-  <a href="https://github.com/Lin830326/gemini-cdp-chrome-mcp/releases/latest"><img src="https://img.shields.io/github/v/release/Lin830326/gemini-cdp-chrome-mcp?color=0b7285" alt="Latest Release"/></a>
+  <a href="https://github.com/Lin830326/gemcast/releases/latest"><img src="https://img.shields.io/github/v/release/Lin830326/gemcast?color=0b7285" alt="Latest Release"/></a>
   <a href="../../package.json"><img src="https://img.shields.io/badge/Node-%3E%3D24-339933?logo=node.js&logoColor=white" alt="Node >= 24"/></a>
   <a href="../../package.json"><img src="https://img.shields.io/badge/Deps-0%20npm-0b7285" alt="Zero npm Dependencies"/></a>
-  <a href="../../src/mcp_server.ts"><img src="https://img.shields.io/badge/Transport-MCP%20Stdio%20%2B%20CLI-blue" alt="Transport: MCP Stdio + CLI"/></a>
+  <a href="../../src/mcp_server.ts"><img src="https://img.shields.io/badge/Transport-MCP%20Stdio%20%2B%20CLI%20%2B%20AGY%20Plugin-blue" alt="Transport: MCP Stdio + CLI + AGY Plugin"/></a>
   <a href="https://github.com/Lin830326/alang"><img src="https://img.shields.io/badge/Specs-A--Lang%20%CE%A9-118d4f" alt="Specs: A-Lang Omega"/></a>
-  <a href="https://github.com/Lin830326/gemini-cdp-chrome-mcp/actions/workflows/ci.yml"><img src="https://github.com/Lin830326/gemini-cdp-chrome-mcp/actions/workflows/ci.yml/badge.svg" alt="CI"/></a>
+  <a href="https://github.com/Lin830326/gemcast/actions/workflows/ci.yml"><img src="https://github.com/Lin830326/gemcast/actions/workflows/ci.yml/badge.svg" alt="CI"/></a>
 </p>
 
 <p>
-  <a href="https://youtu.be/LRex-T8WcMQ">
-    <img src="https://i.ytimg.com/vi/LRex-T8WcMQ/maxresdefault.jpg" width="560" alt="看 Antigravity 測試深色模式，同時讓網頁版 Gemini 撰寫上線公告"><br>
-    <b>▶ 在 YouTube 觀看兩分鐘中文示範</b>
-  </a>
+  <img src="../../docs/demo/gemcast-hero.svg" width="100%" alt="Gemcast 混合開發架構：本機 Coding Agent 透過 A-Lang Z3 與 Fail-Closed DLP 閘門，在單一隔離 Chrome 視窗內平行派工網頁版 Gemini，並以 0-Token 投影取回結構化審查報告。"/>
+</p>
+
+<p>
+  <img src="../../docs/demo/gemcast-demo.gif" width="768" alt="Gemcast 16 秒實況運鏡示範：Antigravity 即時打字、Fail-Closed DLP 脫敏打包、A-Lang Z3 單視窗 3 分頁流光派工、Gemini 網頁版即時串流、0-Token 報告投影 (-69.1%) 與本機 Diff 修復驗證"/><br/>
+  <sub>
+    完整 1280×720 30fps H.264 MP4：<a href="../../docs/demo/gemcast-demo.mp4"><code>docs/demo/gemcast-demo.mp4</code></a> ·
+    動態向量橫幅：<a href="../../docs/demo/gemcast-hero.svg"><code>docs/demo/gemcast-hero.svg</code></a> ·
+    <a href="https://youtu.be/LRex-T8WcMQ"><b>▶ 在 YouTube 觀看兩分鐘中文示範</b></a>
+  </sub>
 </p>
 
 </div>
 
 ---
 
-**gemini-cdp-chrome-mcp** 讓 Antigravity、Claude Code、Codex CLI、Cursor 和 Gemini CLI 等工具透過 MCP，把調研、撰稿、生圖或簡報製作交給網頁版 Gemini。也可以直接使用 CLI。
+**gemcast** *（原 `gemini-cdp-chrome-mcp`）* 讓 Google Antigravity、Claude Code、Codex CLI、Cursor 和 Gemini CLI 等 Coding Agent 透過原生 Plugin、MCP 或 CLI，把架構設計、3 路平行紅隊審查、撰稿、生圖或簡報製作安全投射給網頁版 Gemini。
 
-**把這段指令直接貼給你的 Coding Agent**（Claude Code、Cursor、Codex、Antigravity、Gemini CLI）：
+**把這段指令直接貼給你的 Coding Agent**（Antigravity、Claude Code、Cursor、Codex、Gemini CLI）：
 
-> Clone `https://github.com/Lin830326/gemini-cdp-chrome-mcp`，執行 `npm test`（67 項測試，Node >= 24 零依賴）與 `node src/cli.ts policy-check`，接著將 `src/mcp_server.ts` 掛載為 stdio MCP Server 並呼叫 `gemini_health` 驗證隔離 Chrome 設定檔。
+> Clone `https://github.com/Lin830326/gemcast`，執行 `npm test`（81 項測試，Node >= 24 零依賴）與 `node src/cli.ts policy-check`，接著打包安裝原生 Antigravity Plugin（`npm run plugin:build` ＋ `agy plugin install ./plugin`）或將 `src/mcp_server.ts` 掛載為 stdio MCP Server 並呼叫 `gemini_health` 驗證隔離 Chrome 設定檔。
 
 > [!IMPORTANT]
 > **瀏覽器控制在本機執行。提示詞和附件會送到 Google。** Node.js 透過本機迴路連接專用 Chrome 設定檔。操作分頁和輪詢回覆不需要額外的模型推理，主控代理和 Gemini 仍可能計入用量。詳見[使用準則](#使用準則)。
@@ -73,9 +79,9 @@
 僅需 **Node >= 24** 與 **Google Chrome**（免執行 `npm install`；僅在修改 `specs/worker_guard.alang` 時才需安裝 `alang` CLI）。
 
 ```bash
-# 1. 取得專案並執行全部 67 項測試（Z3 規格、跨行程協調／混沌測試、端點身分驗證、CDP/WS、Worker、併發 MCP Stdio 與架構純淨度）
-git clone https://github.com/Lin830326/gemini-cdp-chrome-mcp.git
-cd gemini-cdp-chrome-mcp
+# 1. 取得專案並執行全部 81 項測試（Z3 規格、DLP 脫敏打包、0-Token 報告投影、跨行程協調／混沌測試、端點身分驗證、CDP/WS、Worker、併發 MCP Stdio 與架構純淨度）
+git clone https://github.com/Lin830326/gemcast.git
+cd gemcast
 npm test
 node src/cli.ts policy-check
 
@@ -98,8 +104,15 @@ node src/cli.ts ask --attach ./README.md --prompt "請整理這份 README 的 3 
 # 切換模型並生圖（自動落盤 .md + 高畫質 .png）
 node src/cli.ts ask --surface chat --model thinking --mode image --prompt "畫一張 16:9 技術架構圖..." --out ./out
 
-# 多分頁平行派工（上限 3 併發，自動鎖定各自 tabId 互不串台）
-node src/cli.ts batch --file tasks.json --concurrency 2
+# Fail-Closed 確定性脫敏打包＋SHA-256 防篡改檢驗
+node src/cli.ts bundle --root ./my-app --out ./out/bundle
+node src/cli.ts bundle-verify --manifest ./out/bundle/manifest.json
+
+# 單一視窗內 3 分頁平行紅隊派工（不彈多視窗、不搶前景焦點）
+node src/cli.ts batch --file tasks.json --concurrency 3
+
+# 0-Token 本機報告投影壓縮（共識去重＋間接注入隔離，精簡 69%～91% 上下文）
+node src/cli.ts project --in ./out/redteam-a.md ./out/redteam-b.md ./out/redteam-c.md --out ./out/triage.json
 
 # 一鍵收割目前分頁的 Markdown、圖片與雲端沙盒產出的 .pptx/.pdf
 node src/cli.ts export --scope latest --out ./out
@@ -152,31 +165,40 @@ node src/cli.ts export --scope latest --out ./out
 | **零依賴 CDP 用戶端** | [`cdp.ts`](../../src/cdp.ts) | Node 24 原生 `fetch` ＋ `WebSocket` 實作的 Chrome DevTools Protocol 用戶端，內建白名單導航、檔案上傳與乾淨關閉 |
 | **確定性 Gemini 配接器** | [`gemini_adapter.ts`](../../src/gemini_adapter.ts) / [`selectors.json`](../../config/selectors.json) | 多分頁 `sessionKey` / `busyTargetIds` 槽位鎖定、`submitChain` 互斥鎖、`askBatch`（上限 3 併發）、模型／任務／工具切換、GFM 序列化、離屏 `<canvas>` 抓圖與 `.pptx`/`.pdf` 自動下載 |
 | **輸出淨化與隔離** | [`sanitizer.ts`](../../src/sanitizer.ts) | 清除 `<script>`、`<iframe>`、控制字元與零寬／雙向字元；寫入 `untrusted_external_reference` Frontmatter 與 `[UNTRUSTED_GEMINI_WEB_OUTPUT]` 封套 |
-| **雙入口（MCP + CLI）** | [`mcp_server.ts`](../../src/mcp_server.ts) / [`cli.ts`](../../src/cli.ts) | 零依賴 JSON-RPC 2.0 Stdio MCP Server（僅暴露 5 個精簡工具）與共用核心 CLI |
+| **Fail-Closed DLP 打包與 0-Token 投影** | [`bundler.ts`](../../src/bundler.ts) / [`projector.ts`](../../src/projector.ts) | `git ls-files` 白名單、密鑰與高熵 Fail-Closed 阻斷、私網 IP 與家目錄自動脫敏、SHA-256 防 TOCTOU 校驗，以及 0-Token 審查共識去重壓縮（精簡 69%～91%） |
+| **三棲入口（MCP + CLI + 原生 AGY Plugin）** | [`mcp_server.ts`](../../src/mcp_server.ts) / [`cli.ts`](../../src/cli.ts) / [`build-plugin.mjs`](../../scripts/build-plugin.mjs) | 零依賴 JSON-RPC 2.0 Stdio MCP Server（僅暴露 5 個精簡工具）、共用核心 CLI 與原生 Antigravity 外掛打包腳本 |
 | **跨平台啟動腳本與 Skill** | [`start-worker-chrome.ps1`](../../scripts/start-worker-chrome.ps1) / [`start-worker-chrome.sh`](../../scripts/start-worker-chrome.sh) / [`SKILL.md`](../../skill/SKILL.md) | Windows / macOS / Linux 隔離 Chrome 啟動腳本（硬阻斷日常 Profile）與漸進式揭露 Agent Skill |
 
 ---
 
-## MCP 與 CLI 整合
+## MCP、CLI 與原生 Antigravity Plugin 整合
 
-若已用 `node` 直接啟動 `src/mcp_server.ts`，原有路徑可沿用。若透過套件提供的指令啟動，請使用 `gemini-cdp-chrome-mcp`（CLI）或 `gemini-cdp-chrome-mcp-server`（MCP 伺服器）。更新既有設定即可，不必重複註冊。
+若使用 **Google Antigravity**，可直接編譯安裝為原生外掛（內含 MCP Server、Skill 與 Rules）：
 
-`gemini-cdp-chrome-mcp` 僅暴露 **5 個精簡 MCP 工具**，極致節省主控上下文：
+```bash
+npm run plugin:build
+agy plugin validate ./plugin --strict
+agy plugin install ./plugin
+```
+
+若已用 `node` 直接啟動 `src/mcp_server.ts`，原有路徑可沿用。套件指令提供 `gemcast`（CLI）與 `gemcast-server`（MCP 伺服器），並保留舊別名 `gemini-cdp-chrome-mcp`／`gemini-cdp-chrome-mcp-server`。更新既有設定即可，不必重複註冊。
+
+`gemcast` 僅暴露 **5 個精簡 MCP 工具**，極致節省主控上下文：
 - `gemini_health`：檢查隔離 Chrome、登入狀態與依本機最近 60 分鐘紀錄計算的剩餘派工次數。
 - `gemini_ask`：派單（支援 `surface`、`mode`、`model`、`thinkingLevel`、`attachPaths`、`sessionKey`、`newChat`）並自動落盤 `.md`、圖片與匯出檔。
-- `gemini_ask_batch`：於多個獨立分頁平行執行批次任務（上限 3 併發，互不串台）。
+- `gemini_ask_batch`：於單一 Chrome 視窗內的多個獨立分頁平行執行批次任務（上限 3 併發、`maxTabs: 6` 分頁池，互不串台）。
 - `gemini_export_current`：不送出新提示詞，直接收割目前分頁（`latest` 或 `all`）。
 - `gemini_probe`：唯讀診斷 `config/selectors.json` 命中狀態。
 
-加入 **Google Antigravity**（`~/.gemini/config/mcp_config.json`）、**Claude Code**（`~/.claude.json`）、**Gemini CLI**（`~/.gemini/settings.json`）或 **Cursor**（`.cursor/mcp.json`）：
+加入 **Claude Code**（`~/.claude.json`）、**Gemini CLI**（`~/.gemini/settings.json`）、**Cursor**（`.cursor/mcp.json`）或獨立設定 **Antigravity**（`~/.gemini/config/mcp_config.json`）：
 
 ```json
 {
   "mcpServers": {
-    "gemini-cdp-chrome-mcp": {
+    "gemcast": {
       "command": "node",
       "args": [
-        "/path/to/gemini-cdp-chrome-mcp/src/mcp_server.ts"
+        "/path/to/gemcast/src/mcp_server.ts"
       ]
     }
   }
@@ -186,18 +208,18 @@ node src/cli.ts export --scope latest --out ./out
 **OpenAI Codex CLI**（`~/.codex/config.toml`）：
 
 ```toml
-[mcp_servers.gemini-cdp-chrome-mcp]
+[mcp_servers.gemcast]
 command = "node"
-args = ["/path/to/gemini-cdp-chrome-mcp/src/mcp_server.ts"]
+args = ["/path/to/gemcast/src/mcp_server.ts"]
 ```
 
-*（Windows JSON / TOML 設定檔請使用雙反斜線，例如 `"C:\\path\\to\\gemini-cdp-chrome-mcp\\src\\mcp_server.ts"`。）*
+*（Windows JSON / TOML 設定檔請使用雙反斜線，例如 `"C:\\path\\to\\gemcast\\src\\mcp_server.ts"`。）*
 
 ---
 
 ## 適用場景
 
-| 場景 | gemini-cdp-chrome-mcp 的解決方式 |
+| 場景 | gemcast 的解決方式 |
 |---|---|
 | 調研、草稿、生圖想省下主控 Coding Agent Token | 瀏覽器控制與等待全程由純 Node.js 執行（`0` 瀏覽器推理 Token），主控只收精簡路徑與預覽 |
 | 不願把第三方 Chrome 擴充掛在日常主力瀏覽器 | 零外部 npm 依賴、原始碼透明可審查，並使用專屬的 `GeminiWorkerChrome` Profile |
@@ -214,8 +236,9 @@ args = ["/path/to/gemini-cdp-chrome-mcp/src/mcp_server.ts"]
 | `npm run spec:check` | 以 `alang check --z3 --strict` 驗證 [`specs/worker_guard.alang`](../../specs/worker_guard.alang) |
 | `npm run spec:build` | 編譯規格至 [`generated/worker_guard.ts`](../../generated/worker_guard.ts) 與 [`generated/worker_guard.test.ts`](../../generated/worker_guard.test.ts) |
 | `npm run spec:cas:status` | 檢視 `.alang-cas` 內的 `worker_policy` Epoch 與 Merkle 完整性 |
-| `npm test` | 執行全部 9 份 `node:test` 套件（67 項測試：Z3 閘門、政策、淨化、跨行程協調／混沌測試、端點身分驗證、CDP/WS、Worker、併發 MCP Stdio 與架構／隱私衛生檢查） |
-| `npm run cli` | 執行 `src/cli.ts`（`launch`、`doctor`、`health`、`probe`、`policy-check`、`ask`、`batch`、`export`） |
+| `npm test` | 執行全部 10 份 `node:test` 套件（81 項測試：Z3 閘門、DLP 打包、0-Token 投影、政策、淨化、跨行程協調／混沌測試、端點身分驗證、CDP/WS、Worker、併發 MCP Stdio 與架構／隱私衛生檢查） |
+| `npm run cli` | 執行 `src/cli.ts`（`launch`、`doctor`、`health`、`probe`、`policy-check`、`bundle`、`bundle-verify`、`project`、`ask`、`batch`、`export`） |
+| `npm run plugin:build` | 打包原生 Google Antigravity Plugin 至 `./plugin`（`gemcast` + `gemcast-cdp`） |
 | `npm run mcp` | 啟動零依賴 JSON-RPC 2.0 Stdio MCP Server |
 
 - 安全政策與威脅模型：[`SECURITY.md`](../../SECURITY.md)
@@ -238,6 +261,6 @@ args = ["/path/to/gemini-cdp-chrome-mcp/src/mcp_server.ts"]
 | **[AGY Doctor](https://github.com/Lin830326/agy-doctor)** | 零依賴單檔 Go 診斷工具與內嵌 SEP-1865 MCP App 側欄，於 Z3 `doctor_gate` 下安全稽核與修復配置。 |
 | **[UI Geometry Audit](https://github.com/Lin830326/ui-geometry-audit)** | 無截圖零依賴 Chrome CDP DOM 幾何與對抗式功能稽核工具（`15` 規則 / `23` 不變量），支援選配 `specs/*.alang` 閘門。 |
 | **[Architect Skill](https://github.com/Lin830326/architect-skill)** | 多代理對抗式架構與資安審查 `SKILL.md`（`41.4% → 0.0%` 繞過率），支援選配 A-Lang Ω Z3 證明卸載。 |
-| **Gemini CDP Chrome MCP** *（本倉庫）* | 零瀏覽器推理 Token 的本地 Chrome CDP Worker MCP，搭配 A-Lang Z3 派工與輸出安全閘門。 |
+| **Gemcast** *（本倉庫，原 `gemini-cdp-chrome-mcp`）* | 零瀏覽器推理 Token 的單一視窗 Chrome CDP 投射 MCP 與原生 AGY 外掛，內建 Fail-Closed DLP 打包、0-Token 投影與 A-Lang Z3 閘門。 |
 | **[Eng Toolkit](https://github.com/Lin830326/eng-toolkit)** | 單位校驗、可重現的多領域工程計算 MCP Server。 |
 | **[Tactile HTML Editor](https://github.com/Lin830326/tactile-html-editor)** | 單檔離線人機共編 HTML 表格工作台，具備完整資料溯源鏈。 |
