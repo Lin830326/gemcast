@@ -32,6 +32,7 @@ description: 透過本機零依賴、A-Lang Z3 安全閘門把關的隔離 Chrom
    - `CHROME_OFFLINE`：呼叫 `gemini_health({ autoLaunch: true })` 或執行 `node $GEMCAST_CLI launch`（單一背景視窗多分頁，反遮蔽旗標＋零 `Page.bringToFront` 不搶焦點）。
    - `IDENTITY_MISMATCH` / `NOT_ISOLATED`：關閉舊隔離 Chrome 後重跑 `launch`。
    - **熔斷條件（立即停止派工、0 重試迴圈，5 秒內降級回純 AGY + A-Lang）**：`NEED_HUMAN_AUTH`、`E_HOURLY_RATE_LIMIT`、`hourlyRemaining <= 3` 或連續 2 次 Selector 失配。
+   - **新設備／新網段首次登入遇到 Google「這個瀏覽器或應用程式可能不安全」**：請先讓使用者關閉所有隔離 Chrome 視窗，改執行 `node $GEMCAST_CLI login`（以純原生無 `--remote-debugging-port` 與無額外旗標的 Chrome 開啟隔離 Profile），親手完成 Google 登入並關閉該視窗後，再跑 `launch` 與 `health`。
 2. **外送程式碼前必經確定性脫敏打包**：
    - 執行 `node $GEMCAST_CLI bundle --root <repo> --out <bundle.md> --file <p1> [--file <p2> ...] --compact`（預設強制 Git 追蹤檔＋Fail-Closed 憑證／高熵掃描＋家目錄與私網 IP 脫敏）。
    - 呼叫 `gemini_ask` / `gemini_ask_batch` 前執行 `node $GEMCAST_CLI bundle-verify --manifest <bundle.md.manifest.json>` 確認無 TOCTOU 篡改。

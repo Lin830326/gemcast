@@ -76,7 +76,7 @@
 
 **把這段指令直接貼給你的 Coding Agent**（Antigravity、Claude Code、Cursor、Codex、Gemini CLI）：
 
-> Clone `https://github.com/Lin830326/gemcast`，執行 `npm test`（81 項測試，Node >= 24 零依賴）與 `node src/cli.ts policy-check`，接著打包安裝原生 Antigravity Plugin（`npm run plugin:build` ＋ `agy plugin install ./plugin`）或將 `src/mcp_server.ts` 掛載為 stdio MCP Server 並呼叫 `gemini_health` 驗證隔離 Chrome 設定檔。
+> Clone `https://github.com/Lin830326/gemcast`，執行 `npm test`（83 項測試，Node >= 24 零依賴）與 `node src/cli.ts policy-check`，接著打包安裝原生 Antigravity Plugin（`npm run plugin:build` ＋ `agy plugin install ./plugin`）或將 `src/mcp_server.ts` 掛載為 stdio MCP Server 並呼叫 `gemini_health` 驗證隔離 Chrome 設定檔。
 
 > [!IMPORTANT]
 > **瀏覽器控制在本機執行。提示詞和附件會送到 Google。** Node.js 透過本機迴路連接專用 Chrome 設定檔。操作分頁和輪詢回覆不需要額外的模型推理，主控代理和 Gemini 仍可能計入用量。詳見[使用準則](#使用準則)。
@@ -97,7 +97,7 @@
 
 | 情境 | 建議做法 |
 | --- | --- |
-| 第一次使用 | 在專用 Chrome 設定檔中親自登入。不要從日常瀏覽器複製 Cookie，也不要對外開放偵錯連接埠。 |
+| 第一次使用 | 新設備／新網段請先執行 `node src/cli.ts login`（以無 `--remote-debugging-port` 的純原生 Chrome 開啟隔離 Profile 親手登入，避免觸發「不安全登入」），登入完關閉視窗後再跑 `launch`。不要從日常瀏覽器複製 Cookie，也不要對外開放偵錯連接埠。 |
 | 準備提示詞和附件 | 只分享有權交給 Google 處理的資料。例如要寫客服教學，提供三行公開功能說明即可，無須上傳整個專案或客戶訂單。即使檔名通過檢查，也要先核對內容。詳見 [Gemini 隱私權說明](https://support.google.com/gemini/answer/13594961?hl=zh-Hant)。 |
 | 登入、兩步驟驗證或 CAPTCHA | 收到 `NEED_HUMAN_AUTH` 時停止派工。在專用視窗親自完成驗證，執行 `node src/cli.ts health`，並先確認上一筆是否已送出，避免重複提交。 |
 | 遇到限流 | A-Lang 在派工前檢查過去 60 分鐘的本機紀錄，上限為 30 次。批次中的各項任務分開計次。`hourlyRemaining` 只反映本機紀錄，[Gemini 用量限制](https://support.google.com/gemini/answer/16275805?hl=zh-Hant) 可能更早生效。任一方限流就暫停。 |
@@ -112,16 +112,20 @@
 僅需 **Node >= 24** 與 **Google Chrome**（免執行 `npm install`；僅在修改 `specs/worker_guard.alang` 時才需安裝 `alang` CLI）。
 
 ```bash
-# 1. 取得專案並執行全部 81 項測試（Z3 規格、DLP 脫敏打包、0-Token 報告投影、跨行程協調／混沌測試、端點身分驗證、CDP/WS、Worker、併發 MCP Stdio 與架構純淨度）
+# 1. 取得專案並執行全部 83 項測試（Z3 規格、DLP 脫敏打包、0-Token 報告投影、跨行程協調／混沌測試、端點身分驗證、CDP/WS、Worker、併發 MCP Stdio 與架構純淨度）
 git clone https://github.com/Lin830326/gemcast.git
 cd gemcast
 npm test
 node src/cli.ts policy-check
 
-# 2. 啟動專屬隔離 Chrome（自動臨時埠 + DevToolsActivePort GUID + 反遮蔽旗標）
+# 2. 新設備／新網段首次登入（以純原生無除錯埠、無額外旗標的 Chrome 開啟隔離 Profile，避免 Google 顯示「這個瀏覽器或應用程式可能不安全」）
+node src/cli.ts login
+# 在專用視窗內親手完成 Google 登入並確認看到 Gemini 首頁後，關閉該視窗。
+
+# 3. 啟動專屬隔離 Chrome 供 CDP 派工（自動臨時迴路埠 + DevToolsActivePort GUID + 反遮蔽旗標）
 node src/cli.ts launch                      # 跨平台（或 .\scripts\start-worker-chrome.ps1 / bash ./scripts/start-worker-chrome.sh）
 
-# 3. 在專用 Chrome 視窗親自登入 Google 帳戶。確認 doctor / health 顯示 READY 後再繼續。
+# 4. 確認 doctor / health 顯示 READY 後開始派工
 node src/cli.ts doctor
 node src/cli.ts health
 node src/cli.ts probe
@@ -269,8 +273,8 @@ args = ["/path/to/gemcast/src/mcp_server.ts"]
 | `npm run spec:check` | 以 `alang check --z3 --strict` 驗證 [`specs/worker_guard.alang`](../../specs/worker_guard.alang) |
 | `npm run spec:build` | 編譯規格至 [`generated/worker_guard.ts`](../../generated/worker_guard.ts) 與 [`generated/worker_guard.test.ts`](../../generated/worker_guard.test.ts) |
 | `npm run spec:cas:status` | 檢視 `.alang-cas` 內的 `worker_policy` Epoch 與 Merkle 完整性 |
-| `npm test` | 執行全部 10 份 `node:test` 套件（81 項測試：Z3 閘門、DLP 打包、0-Token 投影、政策、淨化、跨行程協調／混沌測試、端點身分驗證、CDP/WS、Worker、併發 MCP Stdio 與架構／隱私衛生檢查） |
-| `npm run cli` | 執行 `src/cli.ts`（`launch`、`doctor`、`health`、`probe`、`policy-check`、`bundle`、`bundle-verify`、`project`、`ask`、`batch`、`export`） |
+| `npm test` | 執行全部 10 份 `node:test` 套件（83 項測試：Z3 閘門、DLP 打包、0-Token 投影、政策、淨化、跨行程協調／混沌測試、端點身分驗證、CDP/WS、Worker、併發 MCP Stdio 與架構／隱私衛生檢查） |
+| `npm run cli` | 執行 `src/cli.ts`（`login`、`launch`、`doctor`、`health`、`probe`、`policy-check`、`bundle`、`bundle-verify`、`project`、`ask`、`batch`、`export`） |
 | `npm run plugin:build` | 打包原生 Google Antigravity Plugin 至 `./plugin`（`gemcast` + `gemcast-cdp`） |
 | `npm run mcp` | 啟動零依賴 JSON-RPC 2.0 Stdio MCP Server |
 

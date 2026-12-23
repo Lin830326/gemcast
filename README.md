@@ -76,7 +76,7 @@ With heavy prose, exploration, and adversarial reviews offloaded, your coding ag
 
 **Give this to your coding agent** (Antigravity, Claude Code, Cursor, Codex, Gemini CLI):
 
-> Clone `https://github.com/Lin830326/gemcast`, run `npm test` (81 tests, Node >= 24, 0 npm deps) and `node src/cli.ts policy-check`, then install the native Antigravity plugin (`npm run plugin:build` + `agy plugin install ./plugin`) or mount `src/mcp_server.ts` as a stdio MCP server and call `gemini_health` to verify your isolated Chrome profile.
+> Clone `https://github.com/Lin830326/gemcast`, run `npm test` (83 tests, Node >= 24, 0 npm deps) and `node src/cli.ts policy-check`, then install the native Antigravity plugin (`npm run plugin:build` + `agy plugin install ./plugin`) or mount `src/mcp_server.ts` as a stdio MCP server and call `gemini_health` to verify your isolated Chrome profile.
 
 > [!IMPORTANT]
 > **Browser control runs locally. Prompts and attachments go to Google.** Node.js connects to a dedicated Chrome profile over loopback. Tab control and polling require no model inference, but your agent and Gemini may still count usage. Read the [responsible use guidelines](#responsible-use) before sending data.
@@ -97,7 +97,7 @@ This project automates the consumer interface at `gemini.google.com`. It does no
 
 | Situation | What to do |
 | --- | --- |
-| First request | Use the dedicated Chrome profile. Sign in there yourself. Never copy cookies out of your everyday browser or expose the debugging port. |
+| First request | Run `node src/cli.ts login` first on a new device/network (opens plain Chrome on the isolated profile with zero `--remote-debugging-port` so Google Sign-In works cleanly), close that window after signing in, then run `launch`. Never copy cookies out of your everyday browser or expose the debugging port. |
 | Choosing inputs | Send only material you may share with Google. For example, share three public release notes instead of a repository or customer records. Check the contents of prompts and files, even if their paths pass the filter. See [Gemini Apps privacy](https://support.google.com/gemini/answer/13594961). |
 | Login, two-step verification or CAPTCHA | On `NEED_HUMAN_AUTH`, stop. Complete verification in the dedicated window, run `node src/cli.ts health` and check whether the previous prompt was sent before retrying. |
 | Rate limits | The A-Lang guard blocks a request if the local log already shows 30 dispatches in the preceding 60 minutes. Each dispatched batch item counts separately. `hourlyRemaining` reflects local history. [Gemini usage limits](https://support.google.com/gemini/answer/16275805) may be lower. Stop if either limit is reached. |
@@ -112,16 +112,20 @@ For high-volume batches, commercial integrations or unattended jobs, evaluate th
 Needs **Node >= 24** and **Google Chrome** (no `npm install` required; `alang` on `PATH` is optional unless modifying `specs/worker_guard.alang`).
 
 ```bash
-# 1. Clone and run all 81 tests (Z3-generated guards, DLP bundler, 0-token projector, coordination/chaos, endpoint identity, mock CDP/WS, worker, MCP stdio & architecture purity)
+# 1. Clone and run all 83 tests (Z3-generated guards, DLP bundler, 0-token projector, coordination/chaos, endpoint identity, mock CDP/WS, worker, MCP stdio & architecture purity)
 git clone https://github.com/Lin830326/gemcast.git
 cd gemcast
 npm test
 node src/cli.ts policy-check
 
-# 2. Launch the isolated Chrome profile (ephemeral port + DevToolsActivePort GUID + anti-occlusion flags)
+# 2. First-time sign-in on a new device/network (plain Chrome with ZERO debugging port or extra flags — prevents Google "This browser or app may not be secure")
+node src/cli.ts login
+# Sign in manually in the dedicated window, confirm gemini.google.com/app loads, then CLOSE that window.
+
+# 3. Launch the isolated Chrome profile for CDP work (ephemeral loopback port + DevToolsActivePort GUID + anti-occlusion flags)
 node src/cli.ts launch                      # Cross-platform (or .\scripts\start-worker-chrome.ps1 / bash ./scripts/start-worker-chrome.sh)
 
-# 3. Sign in manually in the dedicated window. Continue only if doctor/health reports READY.
+# 4. Verify READY and run your first cast
 node src/cli.ts doctor
 node src/cli.ts health
 node src/cli.ts probe
@@ -269,8 +273,8 @@ args = ["/path/to/gemcast/src/mcp_server.ts"]
 | `npm run spec:check` | Verify [`specs/worker_guard.alang`](specs/worker_guard.alang) with `alang check --z3 --strict` |
 | `npm run spec:build` | Compile [`specs/worker_guard.alang`](specs/worker_guard.alang) to [`generated/worker_guard.ts`](generated/worker_guard.ts) + [`generated/worker_guard.test.ts`](generated/worker_guard.test.ts) |
 | `npm run spec:cas:status` | Inspect committed `worker_policy` epoch & Merkle integrity in `.alang-cas` |
-| `npm test` | Run all 10 `node:test` suites (81 tests: Z3 guards, DLP bundler, 0-token projector, policy, sanitizer, coordination/chaos, endpoint/launcher, mock CDP/WS, worker, concurrent MCP stdio & architecture/hygiene checks) |
-| `npm run cli` | Run `src/cli.ts` (`launch`, `doctor`, `health`, `probe`, `policy-check`, `bundle`, `bundle-verify`, `project`, `ask`, `batch`, `export`) |
+| `npm test` | Run all 10 `node:test` suites (83 tests: Z3 guards, DLP bundler, 0-token projector, policy, sanitizer, coordination/chaos, endpoint/launcher, mock CDP/WS, worker, concurrent MCP stdio & architecture/hygiene checks) |
+| `npm run cli` | Run `src/cli.ts` (`login`, `launch`, `doctor`, `health`, `probe`, `policy-check`, `bundle`, `bundle-verify`, `project`, `ask`, `batch`, `export`) |
 | `npm run plugin:build` | Package the native Google Antigravity plugin into `./plugin` (`gemcast` + `gemcast-cdp`) |
 | `npm run mcp` | Start the zero-dependency JSON-RPC 2.0 Stdio MCP server |
 

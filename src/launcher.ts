@@ -51,6 +51,20 @@ export function buildChromeArgs(opts: { port: number; profileDir: string; startU
   ];
 }
 
+/**
+ * Plain, unmodified Chrome arguments for first-time manual Google Sign-In on a new device/network.
+ * Deliberately omits --remote-debugging-port, --remote-debugging-address, and background-throttling
+ * flags so accounts.google.com sees a standard undebugged Chrome window on the isolated profile.
+ */
+export function buildLoginChromeArgs(opts: { profileDir: string; startUrl?: string }): string[] {
+  return [
+    `--user-data-dir=${opts.profileDir}`,
+    '--no-first-run',
+    '--no-default-browser-check',
+    opts.startUrl ?? WORKER_START_URL,
+  ];
+}
+
 export function chromeCandidates(): string[] {
   if (process.platform === 'win32') {
     const roots = [
@@ -214,6 +228,15 @@ export interface LaunchOptions {
   port?: number;
   timeoutMs?: number;
   spawnImpl?: typeof spawn;
+}
+
+export interface CleanLoginOptions {
+  policy: WorkerPolicyConfig;
+  profileDir: string;
+  chromePath?: string;
+  startUrl?: string;
+  spawnImpl?: typeof spawn;
+  profileLockInspector?: (profileDir: string) => 'IN_USE' | 'FREE';
 }
 
 function writeMarker(markerPath: string, marker: SessionMarker): void {
@@ -385,4 +408,94 @@ async function launchIsolatedChromeLocked(opts: LaunchOptions): Promise<LaunchRe
     chromePath,
     pid: child.pid,
   };
+}
+
+/**
+ * Launches a clean, undebugged Chrome instance on the isolated profile for manual first-time
+ * Google Sign-In (avoids Google's "This browser or app may not be secure" block on fresh devices
+ * or networks when --remote-debugging-port is active). Refuses to run if the profile is already
+ * locked by an active debug Chrome process (which would otherwise reuse the debugged process).
+ */
+export async function launchCleanLoginChrome(opts: CleanLoginOptions): Promise<LaunchResult> {
+  const profileDir = canonicalizePath(opts.profileDir);
+  if (!isIsolatedProfilePath(profileDir, opts.policy.isolatedProfileDirName)) {
+    return {
+      ok: false,
+      status: 'BLOCKED',
+      code: 'E_SHARED_CHROME_PROFILE',
+      details: `拒絕使用非隔離 Profile（日常瀏覽器或桌面版 Gemini）：${profileDir}`,
+      profileDir,
+    };
+  }
+
+  const lease = await FileLease.acquire(path.join(coordinationDirFor(profileDir), 'locks', 'launch.lock'), {
+    ttlMs: 30_000,
+    waitMs: 10_000,
+    owner: `login:${process.pid}`,
+  });
+  if (!lease) {
+    return {
+      ok: false,
+      status: 'ERROR',
+      code: 'E_LAUNCH_LOCK_TIMEOUT',
+      details: '等待其他行程釋放隔離 Chrome 啟動鎖逾時。',
+      profileDir,
+    };
+  }
+
+  try {
+    const lockInspector = opts.profileLockInspector ?? inspectProfileLock;
+    if (lockInspector(profileDir) === 'IN_USE') {
+      return {
+        ok: false,
+        status: 'BLOCKED',
+        code: 'E_PROFILE_IN_USE',
+        details:
+          '隔離 Profile 正被開啟中的 Chrome 使用中（若直接啟動會沿用原本帶有 --remote-debugging-port 的行程）。請先關閉所有隔離 Chrome 視窗後，再執行 node src/cli.ts login。',
+        profileDir,
+      };
+    }
+
+    const chromePath = resolveChromePath(opts.chromePath ?? opts.policy.chromePath);
+    if (!chromePath) {
+      return {
+        ok: false,
+        status: 'ERROR',
+        code: 'E_CHROME_NOT_FOUND',
+        details: '找不到 Chrome/Chromium 執行檔，請以 --chrome-path 或 GEMINI_WORKER_CHROME_PATH 指定。',
+        profileDir,
+      };
+    }
+
+    fs.mkdirSync(profileDir, { recursive: true });
+    // Clear any stale DevToolsActivePort from a previous debug session.
+    fs.rmSync(path.join(profileDir, 'DevToolsActivePort'), { force: true });
+
+    const spawnImpl = opts.spawnImpl ?? spawn;
+    const child = spawnImpl(
+      chromePath,
+      buildLoginChromeArgs({ profileDir, startUrl: opts.startUrl }),
+      {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: false,
+      },
+    );
+    child.on('error', () => {
+      // handled by user observing browser window or explicit spawn throw
+    });
+    child.unref();
+
+    return {
+      ok: true,
+      status: 'LAUNCHED',
+      details:
+        '已以純原生 Chrome（無 --remote-debugging-port、無額外節流旗標）開啟隔離 Profile。請在視窗內親自完成 Google 登入並確認看到 Gemini 對話頁後，關閉該 Chrome 視窗，再執行 node src/cli.ts launch 與 health。',
+      profileDir,
+      chromePath,
+      pid: child.pid,
+    };
+  } finally {
+    lease.release();
+  }
 }

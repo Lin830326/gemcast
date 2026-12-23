@@ -11,7 +11,7 @@ import {
   type GeminiSurface,
   type GeminiThinkingLevel,
 } from './gemini_adapter.ts';
-import { launchIsolatedChrome } from './launcher.ts';
+import { launchCleanLoginChrome, launchIsolatedChrome } from './launcher.ts';
 import { loadPolicy, resolveDefaultProfileDir } from './policy.ts';
 import { projectReviewReports, type ReviewSeverity } from './projector.ts';
 
@@ -63,6 +63,7 @@ function printHelp(): void {
     'gemcast CLI — Zero-dep Gemini Web CDP Bridge (Node.js 24 + A-Lang 2.2.1)',
     '',
     '用法：',
+    '  node src/cli.ts login [--profile-dir path] [--chrome-path path] [--compact]',
     '  node src/cli.ts launch [--port N] [--profile-dir path] [--chrome-path path] [--compact]',
     '  node src/cli.ts doctor [--compact]',
     '  node src/cli.ts health [--auto-launch] [--compact]',
@@ -104,6 +105,24 @@ async function main(): Promise<void> {
       compact,
     );
     process.exitCode = check.ok ? 0 : 1;
+    return;
+  }
+
+  if (command === 'login') {
+    const policy = loadPolicy();
+    const profileDir =
+      typeof flags['profile-dir'] === 'string'
+        ? path.resolve(flags['profile-dir'])
+        : resolveDefaultProfileDir(policy);
+    const chromePath =
+      typeof flags['chrome-path'] === 'string' ? flags['chrome-path'] : undefined;
+    const res = await launchCleanLoginChrome({
+      policy,
+      profileDir,
+      chromePath,
+    });
+    emitJson(res, compact);
+    process.exitCode = res.ok ? 0 : 1;
     return;
   }
 

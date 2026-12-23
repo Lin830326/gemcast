@@ -6,7 +6,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { isForeignEndpoint, resolveEndpoint } from '../src/endpoint.ts';
-import { buildChromeArgs, launchIsolatedChrome } from '../src/launcher.ts';
+import {
+  buildChromeArgs,
+  buildLoginChromeArgs,
+  launchCleanLoginChrome,
+  launchIsolatedChrome,
+} from '../src/launcher.ts';
 import { loadPolicy } from '../src/policy.ts';
 
 function makeTempProfile(): { root: string; profileDir: string } {
@@ -179,6 +184,68 @@ test('buildChromeArgs 與 launchIsolatedChrome：包含反遮蔽旗標、不含 
   });
   assert.equal(desktopBlocked.ok, false);
   assert.equal(desktopBlocked.code, 'E_SHARED_CHROME_PROFILE');
+});
+
+test('buildLoginChromeArgs 與 launchCleanLoginChrome：零除錯埠與零節流旗標、阻斷日常與使用中 Profile、乾淨啟動', async () => {
+  const loginArgs = buildLoginChromeArgs({
+    profileDir: 'C:\\Users\\Demo\\AppData\\Local\\GeminiWorkerChrome',
+  });
+  assert.ok(loginArgs.includes('--user-data-dir=C:\\Users\\Demo\\AppData\\Local\\GeminiWorkerChrome'));
+  assert.ok(loginArgs.includes('https://gemini.google.com/app'));
+  assert.equal(loginArgs.some((a) => a.includes('remote-debugging')), false);
+  assert.equal(loginArgs.some((a) => a.includes('enable-automation')), false);
+  assert.equal(loginArgs.some((a) => a.includes('disable-background')), false);
+  assert.equal(loginArgs.some((a) => a.includes('disable-renderer')), false);
+  assert.equal(loginArgs.some((a) => a.includes('disable-features')), false);
+
+  const policy = loadPolicy();
+
+  // 1. Refuse daily Chrome / Desktop Gemini profiles
+  const dailyBlocked = await launchCleanLoginChrome({
+    policy,
+    profileDir: 'C:\\Users\\Demo\\AppData\\Local\\Google\\Chrome\\User Data',
+  });
+  assert.equal(dailyBlocked.ok, false);
+  assert.equal(dailyBlocked.code, 'E_SHARED_CHROME_PROFILE');
+
+  // 2. Refuse when isolated profile is already open (would otherwise reuse debugged process)
+  const { root, profileDir } = makeTempProfile();
+  try {
+    const busyBlocked = await launchCleanLoginChrome({
+      policy,
+      profileDir,
+      profileLockInspector: () => 'IN_USE',
+    });
+    assert.equal(busyBlocked.ok, false);
+    assert.equal(busyBlocked.code, 'E_PROFILE_IN_USE');
+
+    // 3. Clean launch on free isolated profile removes stale DevToolsActivePort and spawns plain Chrome
+    fs.writeFileSync(path.join(profileDir, 'DevToolsActivePort'), '51234\n/devtools/browser/11111111\n', 'utf8');
+    let capturedArgs: string[] = [];
+    const fakeChrome = path.join(root, 'chrome.exe');
+    fs.writeFileSync(fakeChrome, '', 'utf8');
+    const okRes = await launchCleanLoginChrome({
+      policy,
+      profileDir,
+      chromePath: fakeChrome,
+      profileLockInspector: () => 'FREE',
+      spawnImpl: ((_cmd: string, args: readonly string[]) => {
+        capturedArgs = [...args];
+        return {
+          pid: 42424,
+          on: () => {},
+          unref: () => {},
+        };
+      }) as unknown as Parameters<typeof launchCleanLoginChrome>[0]['spawnImpl'],
+    });
+    assert.equal(okRes.ok, true, JSON.stringify(okRes));
+    assert.equal(okRes.status, 'LAUNCHED');
+    assert.equal(okRes.pid, 42424);
+    assert.equal(fs.existsSync(path.join(profileDir, 'DevToolsActivePort')), false);
+    assert.equal(capturedArgs.some((a) => a.includes('remote-debugging')), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  }
 });
 
 test('回歸測試（紅隊漏洞）：resolveEndpoint 降級讀 marker.port 必強制驗證 cdpPort，且網路超時回傳 TIMEOUT 非 OFFLINE', async () => {

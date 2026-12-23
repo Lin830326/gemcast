@@ -941,7 +941,8 @@ export class GeminiWorker {
         activeLeases,
         desktopGemini: desktopSummary,
         hourlyRemaining,
-        details: '偵測到 Google 登入或同意畫面，請在隔離 Chrome 視窗手動完成登入。',
+        details:
+          '偵測到 Google 登入或同意畫面，請在隔離 Chrome 視窗手動完成登入。若在新設備／新網段遇到「這個瀏覽器或應用程式可能不安全」，請先關閉所有隔離 Chrome 視窗，改執行 node src/cli.ts login（純原生無除錯埠 Chrome）完成首次登入並關閉後，再執行 launch。',
       };
     }
 
@@ -989,7 +990,7 @@ export class GeminiWorker {
           hourlyRemaining,
           details: auth.hasCaptcha
             ? '偵測到驗證碼或人機驗證，請在隔離 Chrome 視窗手動完成。'
-            : '偵測到尚未登入 Gemini，請在隔離 Chrome 視窗手動完成 Google 登入。',
+            : '偵測到尚未登入 Gemini，請在隔離 Chrome 視窗手動完成 Google 登入。若遇到「這個瀏覽器或應用程式可能不安全」，請關閉隔離 Chrome 後改執行 node src/cli.ts login 完成首次登入並關閉，再重新 launch。',
         };
       }
       return {
@@ -2029,7 +2030,8 @@ export class GeminiWorker {
           status: 'NEED_HUMAN_AUTH',
           lifecycle: ctx.state,
           reason: `偵測到 Google 登入頁 (${slotRes.authTab.url})`,
-          actionRequired: '請在隔離 Chrome 視窗手動完成登入後，再重新呼叫 gemini_ask。',
+          actionRequired:
+            '請在隔離 Chrome 視窗手動完成登入後，再重新呼叫 gemini_ask。若新設備／新網段遭 Google 提示「這個瀏覽器或應用程式可能不安全」，請關閉所有隔離 Chrome 視窗，執行 node src/cli.ts login（無除錯埠純原生 Chrome）登入並關閉後再執行 launch。',
         };
       }
       if (slotRes.kind === 'ABORTED') {
@@ -2095,7 +2097,8 @@ export class GeminiWorker {
           reason: auth.hasCaptcha
             ? '偵測到驗證碼或人機驗證'
             : `偵測到未登入或登入重導向 (${auth.url})`,
-          actionRequired: '請在隔離 Chrome 視窗手動完成登入或驗證，再重新呼叫 gemini_ask。',
+          actionRequired:
+            '請在隔離 Chrome 視窗手動完成登入或驗證，再重新呼叫 gemini_ask。若遭 Google 提示「這個瀏覽器或應用程式可能不安全」，請關閉隔離 Chrome 後改執行 node src/cli.ts login 完成首次登入並關閉，再重新 launch。',
         };
       }
 
