@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import type { CdpClientLike, CdpSessionLike, CdpTarget, CdpVersion } from '../src/cdp.ts';
-import { GeminiWorker } from '../src/gemini_adapter.ts';
+import { GeminiWorker, IN_PAGE_MARKDOWN_SERIALIZER_FN } from '../src/gemini_adapter.ts';
 import { HourlyRateLimiter, loadPolicy } from '../src/policy.ts';
 
 function setupIsolatedProfile(port: number): { root: string; profileDir: string; outDir: string; stateDir: string } {
@@ -1093,6 +1093,312 @@ test('GeminiWorker.ask：Base-UI 更多工具子選單（menuitemcheckbox）切�
     assert.ok(evalExprs.some((e) => e.includes('menuitemcheckbox')), '應查詢 role="menuitemcheckbox"');
     assert.ok(evalExprs.some((e) => e.includes('data-turn-status')), '長輪詢應偵測 data-turn-status="streaming"');
     assert.ok(evalExprs.some((e) => e.includes('chat-thought-card')), '序列化與輪詢應處理 chat-thought-card');
+  } finally {
+    try {
+      fs.rmSync(env.root, { recursive: true, force: true, maxRetries: 6, retryDelay: 80 });
+    } catch {
+      // ignore transient Windows AV handle on %TEMP% cleanup
+    }
+  }
+});
+
+test('IN_PAGE_MARKDOWN_SERIALIZER_FN：跳過 Base-UI data-hide-from-message-actions 編號並保留粗體與行內程式碼間距', () => {
+  type FakeNode = {
+    nodeType: number;
+    nodeValue?: string;
+    tagName?: string;
+    attrs?: Record<string, string>;
+    childNodes: FakeNode[];
+    children: FakeNode[];
+    textContent?: string;
+    innerText?: string;
+    hasAttribute?: (name: string) => boolean;
+    getAttribute?: (name: string) => string | null;
+    querySelector?: () => null;
+    querySelectorAll?: () => FakeNode[];
+  };
+
+  const txt = (v: string): FakeNode => ({ nodeType: 3, nodeValue: v, childNodes: [], children: [] });
+  const el = (tag: string, attrs: Record<string, string>, kids: FakeNode[]): FakeNode => {
+    const collectText = (n: FakeNode): string =>
+      n.nodeType === 3 ? (n.nodeValue ?? '') : n.childNodes.map(collectText).join('');
+    const node: FakeNode = {
+      nodeType: 1,
+      tagName: tag.toUpperCase(),
+      attrs,
+      childNodes: kids,
+      children: kids.filter((k) => k.nodeType === 1),
+      hasAttribute: (name: string) => Object.prototype.hasOwnProperty.call(attrs, name),
+      getAttribute: (name: string) => (Object.prototype.hasOwnProperty.call(attrs, name) ? attrs[name] : null),
+      querySelector: () => null,
+      querySelectorAll: () => [],
+    };
+    node.textContent = collectText(node);
+    node.innerText = node.textContent;
+    return node;
+  };
+
+  const root = el('div', {}, [
+    el('ol', { start: '1' }, [
+      el('li', {}, [
+        el('div', { 'data-hide-from-message-actions': '' }, [el('span', {}, [txt('1.')])]),
+        el('div', {}, [
+          el('p', {}, [
+            el('b', {}, [txt('Flag values starting with ')]),
+            el('code', {}, [txt('--')]),
+            el('b', {}, [txt(' are dropped:')]),
+          ]),
+        ]),
+      ]),
+    ]),
+    el('div', { role: 'toolbar' }, [txt('thumb_up content_copy')]),
+    el('div', { 'data-stream-block': 'assistant_boq_bard_application_ast_FollowUp' }, [txt('prompt_suggestion 是')]),
+  ]);
+
+  const serialize = new Function(`${IN_PAGE_MARKDOWN_SERIALIZER_FN}; return serializeNodeToMarkdown;`)() as (
+    n: FakeNode,
+  ) => string;
+  const md = serialize(root);
+  assert.equal(md, '1. **Flag values starting with** `--` **are dropped:**');
+  assert.equal(md.includes('1. 1.'), false);
+  assert.equal(md.includes('thumb_up'), false);
+  assert.equal(md.includes('prompt_suggestion'), false);
+});
+
+test('GeminiWorker.ask：同 sessionKey 多輪對話（newChat: false）複用單一分頁、不開新分頁且不重導向', async () => {
+  const policy = loadPolicy();
+  const env = setupIsolatedProfile(policy.cdpPort);
+  let newTabCalls = 0;
+  let turn = 0;
+  const navigatedUrls: string[] = [];
+
+  const makeTurnSession = (expectedBefore: number, replyText: string): MockCdpSession => {
+    const s = new MockCdpSession([
+      () => ({ url: 'https://gemini.google.com/app/thread-1', hasAuthIndicator: false, hasCaptcha: false }),
+      () => expectedBefore, // beforeCount
+      () => true, // focus
+      () => true, // click send
+      () => true, // confirm submission
+      () => ({
+        url: 'https://gemini.google.com/app/thread-1',
+        hasAuthIndicator: false,
+        hasCaptcha: false,
+        responseCount: expectedBefore + 1,
+        isGenerating: false,
+        hasResearchConfirm: false,
+        latestTextLen: replyText.length,
+        latestImageCount: 0,
+        imagesPending: 0,
+        settled: true,
+      }),
+      () => ({ url: 'https://gemini.google.com/app/thread-1', markdown: replyText, images: [] }),
+    ]);
+    const origNav = s.navigate.bind(s);
+    s.navigate = async (u: string) => {
+      navigatedUrls.push(u);
+      return origNav(u);
+    };
+    return s;
+  };
+
+  const cdp: CdpClientLike = {
+    async getVersion() {
+      return { Browser: 'Chrome/159-mock' };
+    },
+    async listTargets() {
+      return [DEFAULT_TARGET];
+    },
+    async newTab(url) {
+      newTabCalls += 1;
+      return { ...DEFAULT_TARGET, id: `new-${newTabCalls}`, url };
+    },
+    async connectTarget() {
+      turn += 1;
+      return makeTurnSession(turn - 1, `第 ${turn} 輪回覆`);
+    },
+  };
+
+  try {
+    const worker = new GeminiWorker({
+      policy,
+      cdpClient: cdp,
+      rateLimiter: new HourlyRateLimiter(env.stateDir),
+      profileDir: env.profileDir,
+      pollIntervalMs: 5,
+    });
+
+    const r1 = await worker.ask({
+      prompt: '第一輪：建立背景脈絡',
+      sessionKey: 'arch-thread',
+      newChat: false,
+      outDir: env.outDir,
+      workspacePath: env.root,
+    });
+    const r2 = await worker.ask({
+      prompt: '第二輪：延續上一輪追問',
+      sessionKey: 'arch-thread',
+      newChat: false,
+      outDir: env.outDir,
+      workspacePath: env.root,
+    });
+
+    assert.equal(r1.status, 'COMPLETED');
+    assert.equal(r2.status, 'COMPLETED');
+    assert.equal(r1.tabId, 't1');
+    assert.equal(r2.tabId, 't1');
+    assert.equal(newTabCalls, 0, '同 sessionKey 續聊絕不得新開分頁');
+    assert.deepEqual(navigatedUrls, [], 'newChat: false 續聊絕不得導向 /app 清空對話');
+  } finally {
+    try {
+      fs.rmSync(env.root, { recursive: true, force: true, maxRetries: 6, retryDelay: 80 });
+    } catch {
+      // ignore transient Windows AV handle on %TEMP% cleanup
+    }
+  }
+});
+
+test('GeminiWorker.exportCurrent：跨域 lh3.google.com 圖片遇 CORS 時自動改走 CDP Network.loadNetworkResource + IO.read 撈取原圖', async () => {
+  const policy = loadPolicy();
+  const env = setupIsolatedProfile(policy.cdpPort);
+  // Minimal valid WEBP header bytes (RIFF....WEBP)
+  const fakeWebp = Buffer.from('5249464610000000574542505650385800000000', 'hex');
+  const loadedUrls: string[] = [];
+  let closedHandle = '';
+
+  const session = new MockCdpSession([
+    // 1. inspectPageAuth
+    () => ({ url: 'https://gemini.google.com/app/img-1', hasAuthIndicator: false, hasCaptcha: false }),
+    // 2. extractResponsePayload returns empty images + unresolvedImageUrls (CORS failed in-page)
+    () => ({
+      url: 'https://gemini.google.com/app/img-1',
+      markdown: '',
+      images: [],
+      unresolvedImageUrls: [
+        'https://lh3.google.com/gg/sample-generated-image',
+        'https://evil.example.com/blocked.png',
+      ],
+    }),
+  ]);
+  session.send = async <T = Record<string, unknown>>(
+    method: string,
+    params?: Record<string, unknown>,
+  ): Promise<T> => {
+    session.sentMethods.push(method);
+    if (method === 'Page.getResourceTree') {
+      return { frameTree: { frame: { id: 'FRAME-1' } } } as T;
+    }
+    if (method === 'Network.loadNetworkResource') {
+      loadedUrls.push(String(params?.url ?? ''));
+      return {
+        resource: {
+          success: true,
+          httpStatusCode: 200,
+          stream: 'STREAM-1',
+          headers: { 'content-type': 'image/webp' },
+        },
+      } as T;
+    }
+    if (method === 'IO.read') {
+      return {
+        data: fakeWebp.toString('base64'),
+        base64Encoded: true,
+        eof: true,
+      } as T;
+    }
+    if (method === 'IO.close') {
+      closedHandle = String(params?.handle ?? '');
+      return {} as T;
+    }
+    return {} as T;
+  };
+
+  try {
+    const worker = new GeminiWorker({
+      policy,
+      cdpClient: new MockCdpClient([DEFAULT_TARGET], () => session),
+      rateLimiter: new HourlyRateLimiter(env.stateDir),
+      profileDir: env.profileDir,
+    });
+    const res = await worker.exportCurrent({
+      scope: 'latest',
+      outDir: env.outDir,
+      workspacePath: env.root,
+    });
+    assert.equal(res.status, 'COMPLETED', JSON.stringify(res));
+    assert.deepEqual(loadedUrls, ['https://lh3.google.com/gg/sample-generated-image']);
+    assert.equal(closedHandle, 'STREAM-1');
+    assert.equal(res.downloadedFiles?.length, 1);
+    assert.ok(res.downloadedFiles![0].endsWith('.webp'));
+    assert.deepEqual(fs.readFileSync(res.downloadedFiles![0]), fakeWebp);
+  } finally {
+    try {
+      fs.rmSync(env.root, { recursive: true, force: true, maxRetries: 6, retryDelay: 80 });
+    } catch {
+      // ignore transient Windows AV handle on %TEMP% cleanup
+    }
+  }
+});
+
+test('GeminiWorker.exportCurrent：第一時間抓不到圖但偵測到圖片 ... 按鈕（hasImageOverflowMenu）時自動走選單下載保底並清理暫存', async () => {
+  const policy = loadPolicy();
+  const env = setupIsolatedProfile(policy.cdpPort);
+  const fakeJpeg = Buffer.from('ffd8ffe000104a46494600010100000100010000ffd9', 'hex');
+  let stagingDownloadDir = '';
+
+  const session = new MockCdpSession([
+    // 1. inspectPageAuth
+    () => ({ url: 'https://gemini.google.com/app/img-fb', hasAuthIndicator: false, hasCaptcha: false }),
+    // 2. extractResponsePayload: 0 images captured directly, but hasImageOverflowMenu === true
+    () => ({
+      url: 'https://gemini.google.com/app/img-fb',
+      markdown: '',
+      images: [],
+      unresolvedImageUrls: [],
+      hasImageOverflowMenu: true,
+    }),
+    // 3. downloadImagesViaOverflowMenu: buttonCount -> 1
+    () => 1,
+    // 4. click "..." overflow button -> true
+    () => true,
+    // 5. click "download 下載" menuitem -> write simulated browser download into stagingDownloadDir
+    () => {
+      fs.writeFileSync(path.join(stagingDownloadDir, 'Gemini_Generated_Image.jpeg'), fakeJpeg);
+      return true;
+    },
+  ]);
+  session.send = async <T = Record<string, unknown>>(
+    method: string,
+    params?: Record<string, unknown>,
+  ): Promise<T> => {
+    session.sentMethods.push(method);
+    if (method === 'Page.setDownloadBehavior' && typeof params?.downloadPath === 'string') {
+      stagingDownloadDir = params.downloadPath;
+    }
+    return {} as T;
+  };
+
+  try {
+    const worker = new GeminiWorker({
+      policy,
+      cdpClient: new MockCdpClient([DEFAULT_TARGET], () => session),
+      rateLimiter: new HourlyRateLimiter(env.stateDir),
+      profileDir: env.profileDir,
+    });
+    const res = await worker.exportCurrent({
+      scope: 'latest',
+      outDir: env.outDir,
+      workspacePath: env.root,
+    });
+
+    assert.equal(res.status, 'COMPLETED', JSON.stringify(res));
+    assert.ok(res.warnings?.includes('IMAGE_FALLBACK_OVERFLOW_MENU'));
+    assert.equal(res.downloadedFiles?.length, 1);
+    assert.ok(res.downloadedFiles![0].endsWith('.jpg'));
+    assert.deepEqual(fs.readFileSync(res.downloadedFiles![0]), fakeJpeg);
+    // Temp staging directory must be cleaned up automatically
+    assert.equal(fs.existsSync(stagingDownloadDir), false);
+    const md = fs.readFileSync(res.mdPath!, 'utf8');
+    assert.ok(md.includes('## Downloaded Images'));
   } finally {
     try {
       fs.rmSync(env.root, { recursive: true, force: true, maxRetries: 6, retryDelay: 80 });

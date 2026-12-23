@@ -26,16 +26,22 @@ function parseArgs(argv: string[]): ParsedArgs {
 
   for (let i = 1; i < argv.length; i += 1) {
     const token = argv[i];
-    if (!token.startsWith('--')) continue;
-    const rawKey = token.slice(2);
+    if (!token.startsWith('--') || token === '--') continue;
+    const eqIdx = token.indexOf('=');
+    const rawKey = eqIdx > 2 ? token.slice(2, eqIdx) : token.slice(2);
+    const inlineVal = eqIdx > 2 ? token.slice(eqIdx + 1) : undefined;
     const key = rawKey === 'in' ? 'input' : rawKey;
-    const next = argv[i + 1];
-    const hasValue = next !== undefined && !next.startsWith('--');
 
     if (key === 'attach' || key === 'file' || key === 'input') {
-      if (!hasValue) continue;
       const existing = flags[key];
       const list = Array.isArray(existing) ? existing : [];
+      if (inlineVal !== undefined) {
+        if (inlineVal.length > 0) list.push(inlineVal);
+        flags[key] = list;
+        continue;
+      }
+      const next = argv[i + 1];
+      if (next === undefined || next.startsWith('--')) continue;
       let j = i + 1;
       while (j < argv.length && !argv[j].startsWith('--')) {
         list.push(argv[j]);
@@ -46,6 +52,13 @@ function parseArgs(argv: string[]): ParsedArgs {
       continue;
     }
 
+    if (inlineVal !== undefined) {
+      flags[key] = inlineVal;
+      continue;
+    }
+
+    const next = argv[i + 1];
+    const hasValue = next !== undefined && !next.startsWith('--');
     if (hasValue) {
       flags[key] = next;
       i += 1;
@@ -135,10 +148,24 @@ async function main(): Promise<void> {
       typeof flags['profile-dir'] === 'string'
         ? path.resolve(flags['profile-dir'])
         : resolveDefaultProfileDir(policy);
-    const port =
-      typeof flags.port === 'string' && Number.isInteger(Number(flags.port))
-        ? Number(flags.port)
-        : policy.cdpPort;
+    let port = policy.cdpPort;
+    if (flags.port !== undefined) {
+      const parsedPort = typeof flags.port === 'string' ? Number(flags.port) : NaN;
+      if (!Number.isInteger(parsedPort) || parsedPort < 0 || parsedPort > 65535) {
+        emitJson(
+          {
+            ok: false,
+            status: 'BLOCKED',
+            code: 'E_POLICY_INVALID_PORT',
+            details: `--port 必須為 0（自動臨時埠）或 1..65535 的整數（收到：${String(flags.port)}）`,
+          },
+          compact,
+        );
+        process.exitCode = 1;
+        return;
+      }
+      port = parsedPort;
+    }
     const chromePath =
       typeof flags['chrome-path'] === 'string' ? flags['chrome-path'] : undefined;
     const res = await launchIsolatedChrome({

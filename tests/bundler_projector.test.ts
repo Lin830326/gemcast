@@ -583,6 +583,44 @@ test('CLI 端到端：bundle、bundle-verify 與 project 子命令可獨立透�
     assert.equal(multiProjectParsed.ok, true);
     assert.equal(multiProjectParsed.metrics.inputFiles, 2);
     assert.equal(multiProjectParsed.metrics.projectedFindings, 2);
+
+    // Verify `--key=value` flag parsing and invalid `--port` validation
+    const eqProjectStdout = execFileSync(
+      process.execPath,
+      [
+        path.join(PROJECT_ROOT, 'src', 'cli.ts'),
+        'project',
+        `--in=${reportPath}`,
+        `--in=${reportPath2}`,
+        '--min-severity=HIGH',
+        '--compact',
+      ],
+      { encoding: 'utf8', timeout: 15_000 },
+    );
+    const eqProjectParsed = JSON.parse(eqProjectStdout) as {
+      ok: boolean;
+      metrics: { inputFiles: number; projectedFindings: number };
+    };
+    assert.equal(eqProjectParsed.ok, true);
+    assert.equal(eqProjectParsed.metrics.inputFiles, 2);
+    assert.equal(eqProjectParsed.metrics.projectedFindings, 2);
+
+    let badPortJson = '';
+    let badPortFailed = false;
+    try {
+      execFileSync(
+        process.execPath,
+        [path.join(PROJECT_ROOT, 'src', 'cli.ts'), 'launch', '--port=99999', '--compact'],
+        { encoding: 'utf8', timeout: 15_000 },
+      );
+    } catch (err) {
+      badPortFailed = true;
+      badPortJson = String((err as { stdout?: string }).stdout ?? '');
+    }
+    assert.equal(badPortFailed, true);
+    const badPortParsed = JSON.parse(badPortJson) as { ok: boolean; code: string };
+    assert.equal(badPortParsed.ok, false);
+    assert.equal(badPortParsed.code, 'E_POLICY_INVALID_PORT');
   } finally {
     fs.rmSync(repoDir, { recursive: true, force: true });
     fs.rmSync(outDir, { recursive: true, force: true });

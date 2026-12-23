@@ -9,14 +9,21 @@ description: 透過本機零依賴、A-Lang Z3 安全閘門把關的隔離 Chrom
 
 請先確認使用準則：提示詞與附件會送到 Google，只提交獲准分享的非機密資料；本機限流（滾動 60 分鐘上限 30 次）與 Google 帳戶用量分開計算，任一方限流即立即熔斷暫停。
 
-## 1. 槽位拓撲與適用場景（`maxTabs: 6` 無衝突分區）
+## 1. 任務路由原則與槽位拓撲（單對話多輪優先、`maxTabs: 6` 依狀況分流）
 
-- **常駐顧問槽（#1～#3，固定 `sessionKey`、`newChat: false`）**：
-  - `arch`：專案架構師（持續記住規格、資料模型與介面契約，支援多輪深度追問）
-  - `research`：公開技術調研與非同步 `deep_research`
-  - `docs`：非機密長文件（README / ADR / Release Notes）與 Canvas 協作；生圖（`mode: "image"`）建議使用乾淨獨立分頁（`sessionKey: "visual"`, `newChat: true`），避免在附帶大量程式碼附件的對話內切換生圖模式。
-- **無狀態紅隊池（#4～#6，不傳 `sessionKey`、`newChat: true`）**：
-  - 使用 `gemini_ask_batch`（`maxConcurrency: 3`）執行冷啟動 3 路平行審查（資安 × 併發 × 邊界測試）；完成後自動 `unbindTarget`，絕不驅逐常駐槽且無歷史偏誤。
+> **核心原則：預設在同一個對話分頁裡做多輪互動，不要每問一題就開新分頁。**
+> - **同一主題的多輪推演、追問、修訂、補充細節**：固定帶同一個 `sessionKey` 並維持 `newChat: false`（例如 `sessionKey: "arch"`），讓 Gemini 在**單一分頁內保留完整上下文**，省去重複上傳附件與重複說明背景，也不會把瀏覽器塞滿分頁。
+> - **只有在下列 3 種狀況才開新分頁或 `newChat: true`**：
+>   1. **獨立平行審查**（`gemini_ask_batch`，最多 2～3 路無狀態紅隊，互不干擾且跑完自動釋放分頁）；
+>   2. **切換完全無關的新主題／新專案**（使用對應任務的另一個 `sessionKey`，或在同槽位開 `newChat: true` 隔離上下文）；
+>   3. **生圖（`mode: "image"`）**（使用獨立 `sessionKey: "visual"`，避免在附帶大量程式碼附件的對話裡切換生圖模式）。
+
+- **常駐顧問槽（#1～#3，固定 `sessionKey`、`newChat: false` 多輪續聊）**：
+  - `arch`：專案架構師（持續記住規格、資料模型與介面契約，同一對話多輪深度追問與迭代）
+  - `research`：公開技術調研與非同步 `deep_research`（同主題延續追問）
+  - `docs`：非機密長文件（README / ADR / Release Notes）與 Canvas 協作（同一分頁反覆潤飾定稿）；生圖（`mode: "image"`）使用獨立 `sessionKey: "visual"`。
+- **無狀態紅隊池（#4～#6，僅在需要獨立多角度平行審查時使用）**：
+  - 使用 `gemini_ask_batch`（`maxConcurrency: 2..3`、`newChat: true`、不傳 `sessionKey`）執行冷啟動平行審查（資安 × 併發 × 邊界測試）；完成後自動 `unbindTarget`，絕不驅逐常駐槽且無歷史偏誤。
 - **絕對禁止派工（資安紅線與低效反模式）**：
   - 任何憑證、金鑰、客戶個資、未公開專有商業程式碼或機密路徑（`.env`/`.pem`/`.key`/`.ssh`/`.aws`/`.azure`/`.kube`/`.gemini/config`）。
   - 嚴禁手工串檔上傳程式碼；**一律經 `gemcast` CLI `bundle`（Fail-Closed 掃描）＋ `bundle-verify` 校驗後才准傳入 `attachPaths`**。

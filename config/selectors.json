@@ -102,6 +102,10 @@
     "button[aria-label*='開始研究']",
     "button[data-test-id*='confirm-research' i]"
   ],
+  "imageOverflowButton": [
+    "button[data-test-id='image-overflow-menu-button']",
+    "button[data-testid='image-overflow-menu-button']"
+  ],
   "authIndicators": [
     "a[href*='accounts.google.com/ServiceLogin']",
     "a[href*='accounts.google.com/v3/signin']",

@@ -293,3 +293,39 @@ test('回歸測試（紅隊漏洞）：resolveEndpoint 降級讀 marker.port 必
     fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
+
+test('resolveEndpoint：marker.browserWsPath 格式非法時以 E_CDP_IDENTITY_UNVERIFIED 拒絕', async () => {
+  const { root, profileDir } = makeTempProfile();
+  const policy = { ...loadPolicy(), cdpPort: 0 };
+  const badPath = '/devtools/page/not-a-browser-guid';
+  try {
+    await withMockVersionServer(
+      (port) => ({
+        Browser: 'Chrome/159.0.0.0',
+        'User-Agent': 'Mozilla/5.0 Chrome/159.0.0.0 Safari/537.36',
+        webSocketDebuggerUrl: `ws://127.0.0.1:${port}${badPath}`,
+      }),
+      async (port) => {
+        fs.writeFileSync(
+          path.join(profileDir, policy.sessionMarkerFile),
+          JSON.stringify({
+            port,
+            profileDir,
+            startedAt: new Date().toISOString(),
+            marker: policy.sessionMarkerTag,
+            browserWsPath: badPath,
+          }),
+          'utf8',
+        );
+        const res = await resolveEndpoint(profileDir, policy);
+        assert.equal(res.ok, false);
+        if (!res.ok) {
+          assert.equal(res.status, 'UNVERIFIED');
+          assert.equal(res.code, 'E_CDP_IDENTITY_UNVERIFIED');
+        }
+      },
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  }
+});

@@ -42,12 +42,15 @@ test('isAllowedOrigin：僅放行 https://gemini.google.com', () => {
 });
 
 test('isAllowedImageUrl：允許 data/blob/白名單 Google 靜態網域並拒絕外部網域', () => {
-  const suffixes = ['.googleusercontent.com', '.gstatic.com', 'gemini.google.com'];
+  const policy = loadPolicy();
+  const suffixes = policy.allowedImageHostSuffixes;
   assert.equal(isAllowedImageUrl('data:image/png;base64,iVBORw0KGgo=', suffixes), true);
   assert.equal(isAllowedImageUrl('blob:https://gemini.google.com/abc-123', suffixes), true);
   assert.equal(isAllowedImageUrl('https://lh3.googleusercontent.com/gg/abc', suffixes), true);
+  assert.equal(isAllowedImageUrl('https://lh3.google.com/gg/abc', suffixes), true);
   assert.equal(isAllowedImageUrl('https://evil.com/steal.png', suffixes), false);
   assert.equal(isAllowedImageUrl('http://lh3.googleusercontent.com/gg/abc', suffixes), false);
+  assert.equal(isAllowedImageUrl('http://lh3.google.com/gg/abc', suffixes), false);
 });
 
 test('isIsolatedProfilePath：拒絕 Windows/macOS/Linux 日常瀏覽器 Profile，接受專屬 GeminiWorkerChrome', () => {

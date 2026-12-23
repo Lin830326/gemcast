@@ -55,6 +55,7 @@ export type EndpointResolution = ResolvedEndpoint | EndpointFailure;
 
 const FOREIGN_UA_RE = /\bElectron\/\d|\bGemini\/\d/i;
 const CHROME_BROWSER_RE = /^(?:Headless)?Chrom(?:e|ium)\/\d/i;
+const BROWSER_WS_PATH_RE = /^\/devtools\/browser\/[A-Za-z0-9-]{8,}$/;
 
 export function isForeignEndpoint(browser: string, userAgent: string): boolean {
   if (FOREIGN_UA_RE.test(userAgent) || FOREIGN_UA_RE.test(browser)) {
@@ -74,7 +75,7 @@ export function readDevToolsActivePort(profileDir: string): DevToolsActivePort |
   const [portLine, pathLine] = raw.split(/\r?\n/).map((s) => s.trim());
   const port = Number(portLine);
   if (!Number.isInteger(port) || port <= 0 || port > 65535) return null;
-  if (!pathLine || !/^\/devtools\/browser\/[A-Za-z0-9-]{8,}$/.test(pathLine)) return null;
+  if (!pathLine || !BROWSER_WS_PATH_RE.test(pathLine)) return null;
   return { port, browserPath: pathLine };
 }
 
@@ -118,7 +119,11 @@ export async function resolveEndpoint(
     };
   }
   const marker = readSessionMarker(profileDir, policy);
-  const expectedPath = dap?.browserPath ?? (typeof marker?.browserWsPath === 'string' ? marker.browserWsPath : undefined);
+  const markerWsPath =
+    typeof marker?.browserWsPath === 'string' && BROWSER_WS_PATH_RE.test(marker.browserWsPath)
+      ? marker.browserWsPath
+      : undefined;
+  const expectedPath = dap?.browserPath ?? markerWsPath;
   const port = dap?.port ?? (marker && marker.port > 0 ? marker.port : policy.cdpPort);
   const source: ResolvedEndpoint['source'] = dap ? 'DevToolsActivePort' : 'marker';
 

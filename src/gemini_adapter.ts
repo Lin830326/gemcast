@@ -86,6 +86,7 @@ export interface SelectorsConfig {
     canvas?: string[];
   };
   researchPlanConfirmButton: string[];
+  imageOverflowButton?: string[];
   authIndicators: string[];
   captchaIndicators: string[];
 }
@@ -241,6 +242,7 @@ interface PagePollState {
   latestTextLen: number;
   latestImageCount: number;
   imagesPending?: number;
+  hasImageOverflowButton?: boolean;
   settled?: boolean;
 }
 
@@ -254,6 +256,8 @@ interface ExtractedPayload {
   url: string;
   markdown: string;
   images: ExtractedImage[];
+  unresolvedImageUrls?: string[];
+  hasImageOverflowMenu?: boolean;
   hasExportArtifact?: boolean;
 }
 
@@ -290,6 +294,7 @@ export const IN_PAGE_MARKDOWN_SERIALIZER_FN = `function serializeNodeToMarkdown(
       tag === 'noscript' ||
       tag === 'svg' ||
       tag === 'button' ||
+      (node.hasAttribute && node.hasAttribute('data-hide-from-message-actions')) ||
       (node.getAttribute &&
         (node.getAttribute('role') === 'toolbar' ||
           node.getAttribute('data-testid') === 'chat-thought-card' ||
@@ -316,12 +321,20 @@ export const IN_PAGE_MARKDOWN_SERIALIZER_FN = `function serializeNodeToMarkdown(
       return '\`' + text + '\`';
     }
     if (tag === 'strong' || tag === 'b') {
-      const text = children(node, depth).trim();
-      return text ? ('**' + text + '**') : '';
+      const raw = children(node, depth);
+      const trimmed = raw.trim();
+      if (!trimmed) return '';
+      const lead = /^\\s/.test(raw) ? ' ' : '';
+      const trail = /\\s$/.test(raw) ? ' ' : '';
+      return lead + '**' + trimmed + '**' + trail;
     }
     if (tag === 'em' || tag === 'i') {
-      const text = children(node, depth).trim();
-      return text ? ('*' + text + '*') : '';
+      const raw = children(node, depth);
+      const trimmed = raw.trim();
+      if (!trimmed) return '';
+      const lead = /^\\s/.test(raw) ? ' ' : '';
+      const trail = /\\s$/.test(raw) ? ' ' : '';
+      return lead + '*' + trimmed + '*' + trail;
     }
     if (tag === 'a') {
       const href = node.getAttribute('href') || '';
@@ -335,9 +348,10 @@ export const IN_PAGE_MARKDOWN_SERIALIZER_FN = `function serializeNodeToMarkdown(
     }
     if (tag === 'ul' || tag === 'ol') {
       const indent = '  '.repeat(depth);
+      const startNum = tag === 'ol' ? (parseInt(node.getAttribute('start') || '1', 10) || 1) : 1;
       const items = Array.from(node.children).filter(function(c) { return c.tagName && c.tagName.toLowerCase() === 'li'; });
       const lines = items.map(function(li, idx) {
-        const bullet = tag === 'ol' ? ((idx + 1) + '. ') : '- ';
+        const bullet = tag === 'ol' ? ((startNum + idx) + '. ') : '- ';
         const body = children(li, depth + 1).trim().replace(/\\n{2,}/g, '\\n' + indent + '  ');
         return indent + bullet + body;
       });
@@ -376,7 +390,9 @@ export const IN_PAGE_MARKDOWN_SERIALIZER_FN = `function serializeNodeToMarkdown(
     return acc;
   }
   const md = walk(root, 0).replace(/\\n{3,}/g, '\\n\\n').trim();
-  return md || (root.innerText || root.textContent || '').trim();
+  if (md) return md;
+  if (root.querySelector && root.querySelector('img')) return '';
+  return (root.innerText || root.textContent || '').trim();
 }`;
 
 export function loadSelectors(selectorsPath?: string): SelectorsConfig {
@@ -1162,6 +1178,10 @@ export class GeminiWorker {
         mode_image: this.selectors.modeButtons.image,
         mode_canvas: this.selectors.modeButtons.canvas ?? ["button[aria-label*='Canvas' i]"],
         researchPlanConfirmButton: this.selectors.researchPlanConfirmButton,
+        imageOverflowButton: this.selectors.imageOverflowButton ?? [
+          "button[data-test-id='image-overflow-menu-button']",
+          "button[data-testid='image-overflow-menu-button']",
+        ],
         authIndicators: this.selectors.authIndicators,
         captchaIndicators: this.selectors.captchaIndicators,
       };
@@ -1241,7 +1261,7 @@ export class GeminiWorker {
           const queries = queryAllFirst(userSels);
           for (let i = 0; i < targetResponses.length; i++) {
             if (queries[i]) {
-              const qText = (queries[i].innerText || queries[i].textContent || '').trim();
+              const qText = serializeNodeToMarkdown(queries[i]);
               if (qText) parts.push('## Prompt ' + (i + 1) + '\\n\\n' + qText);
             }
             const container = targetResponses[i];
@@ -1264,6 +1284,7 @@ export class GeminiWorker {
         }
 
         const images = [];
+        const unresolvedImageUrls = [];
         let totalImgBytes = 0;
         const seenSrc = new Set();
 
@@ -1344,12 +1365,27 @@ export class GeminiWorker {
                   totalImgBytes += estBytes;
                   images.push(extracted);
                 }
+              } else if (src.startsWith('https://')) {
+                unresolvedImageUrls.push(src);
               }
-            } catch {}
+            } catch {
+              if (src.startsWith('https://')) {
+                unresolvedImageUrls.push(src);
+              }
+            }
           }
         }
 
         const latestResp = targetResponses[targetResponses.length - 1];
+        const imgOverflowSels = ${JSON.stringify(
+          this.selectors.imageOverflowButton ?? [
+            "button[data-test-id='image-overflow-menu-button']",
+            "button[data-testid='image-overflow-menu-button']",
+          ],
+        )};
+        const hasImageOverflowMenu = Boolean(
+          targetResponses.some((c) => imgOverflowSels.some((s) => Boolean(c.querySelector(s)))),
+        );
         const hasExportArtifact = Boolean(
           latestResp &&
           Array.from(latestResp.querySelectorAll('button')).some((b) => {
@@ -1362,13 +1398,299 @@ export class GeminiWorker {
           url: location.href,
           markdown: parts.join('\\n\\n').trim(),
           images,
+          unresolvedImageUrls,
+          hasImageOverflowMenu,
           hasExportArtifact,
         };
       })()`,
       { awaitPromise: true, timeoutMs: 30_000 },
     );
 
+    // Fallback for CORS-protected cross-origin images (e.g. https://lh3.google.com/gg/...)
+    // where in-page fetch() and canvas.toDataURL() both fail: stream original bytes straight
+    // from Chrome's own authenticated network stack via CDP Network.loadNetworkResource + IO.read
+    // (zero cookie export, strict allowedImageHostSuffixes check, bounded by max_output_bytes).
+    if (Array.isArray(raw.unresolvedImageUrls) && raw.unresolvedImageUrls.length > 0) {
+      const cdpImages = await this.fetchImagesViaCdp(session, raw.unresolvedImageUrls, maxBytes);
+      if (cdpImages.length > 0) {
+        raw.images = [...raw.images, ...cdpImages];
+      }
+    }
+
     return raw;
+  }
+
+  private detectImageMime(bytes: Uint8Array, headerContentType?: string): string {
+    const ct = (headerContentType ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
+    if (ct.startsWith('image/')) return ct;
+    if (bytes.byteLength >= 4) {
+      if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+        return 'image/png';
+      }
+      if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+        return 'image/jpeg';
+      }
+      if (
+        bytes.byteLength >= 12 &&
+        bytes[0] === 0x52 &&
+        bytes[1] === 0x49 &&
+        bytes[2] === 0x46 &&
+        bytes[3] === 0x46 &&
+        bytes[8] === 0x57 &&
+        bytes[9] === 0x45 &&
+        bytes[10] === 0x42 &&
+        bytes[11] === 0x50
+      ) {
+        return 'image/webp';
+      }
+      if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46) {
+        return 'image/gif';
+      }
+    }
+    return 'image/png';
+  }
+
+  private async fetchImagesViaCdp(
+    session: CdpSessionLike,
+    urls: string[],
+    maxTotalBytes: number,
+  ): Promise<ExtractedImage[]> {
+    const allowedUrls = urls.filter((u) =>
+      isAllowedImageUrl(u, this.policy.allowedImageHostSuffixes),
+    );
+    if (allowedUrls.length === 0) return [];
+
+    let frameId: string | undefined;
+    try {
+      await session.send('Page.enable', {}, 5_000);
+      await session.send('Network.enable', {}, 5_000);
+      const tree = await session.send<{ frameTree?: { frame?: { id?: string } } }>(
+        'Page.getResourceTree',
+        {},
+        5_000,
+      );
+      frameId = tree.frameTree?.frame?.id;
+    } catch {
+      return [];
+    }
+    if (!frameId) return [];
+
+    const fetched: ExtractedImage[] = [];
+    let accumulated = 0;
+
+    for (const url of allowedUrls) {
+      if (accumulated >= maxTotalBytes) break;
+      let handle: string | undefined;
+      try {
+        const res = await session.send<{
+          resource?: {
+            success?: boolean;
+            httpStatusCode?: number;
+            stream?: string;
+            headers?: Record<string, string>;
+          };
+        }>(
+          'Network.loadNetworkResource',
+          {
+            frameId,
+            url,
+            options: { disableCache: false, includeCredentials: true },
+          },
+          20_000,
+        );
+        const r = res.resource;
+        if (!r?.success || !r.stream) continue;
+        handle = r.stream;
+
+        const chunks: Buffer[] = [];
+        let bytesRead = 0;
+        let oversized = false;
+        while (true) {
+          const part = await session.send<{
+            data?: string;
+            base64Encoded?: boolean;
+            eof?: boolean;
+          }>('IO.read', { handle, size: 262_144 }, 15_000);
+          if (part.data) {
+            const buf = part.base64Encoded
+              ? Buffer.from(part.data, 'base64')
+              : Buffer.from(part.data, 'utf8');
+            bytesRead += buf.byteLength;
+            if (accumulated + bytesRead > maxTotalBytes) {
+              oversized = true;
+              break;
+            }
+            chunks.push(buf);
+          }
+          if (part.eof) break;
+        }
+        if (oversized || bytesRead === 0) continue;
+
+        const full = Buffer.concat(chunks);
+        const headers = r.headers ?? {};
+        const ctKey = Object.keys(headers).find((k) => k.toLowerCase() === 'content-type');
+        const mime = this.detectImageMime(full, ctKey ? headers[ctKey] : undefined);
+        accumulated += full.byteLength;
+        fetched.push({
+          src: url,
+          mime,
+          base64: full.toString('base64'),
+        });
+      } catch {
+        // skip individual failed image without aborting the response
+      } finally {
+        if (handle) {
+          try {
+            await session.send('IO.close', { handle }, 5_000);
+          } catch {
+            // ignore close error
+          }
+        }
+      }
+    }
+
+    return fetched;
+  }
+
+  /**
+   * Tier-3 fallback when in-page fetch/canvas and CDP Network.loadNetworkResource
+   * both returned 0 images, yet the generated image's "..." overflow button
+   * (`image-overflow-menu-button`) proves an image exists on screen.
+   * Downloads full-resolution image(s) via Chrome's native menu into a temporary
+   * staging folder and converts them into ImagePayload[] so they still pass
+   * A-Lang output_guard and standard artifact naming.
+   */
+  private async downloadImagesViaOverflowMenu(
+    session: CdpSessionLike,
+    outDir: string,
+    warnings: string[],
+  ): Promise<ImagePayload[]> {
+    const resolvedOutDir = path.resolve(outDir);
+    fs.mkdirSync(resolvedOutDir, { recursive: true });
+    const stagingDir = fs.mkdtempSync(path.join(resolvedOutDir, '.gemcast-img-dl-'));
+    const respSels = JSON.stringify(this.selectors.responseContainer);
+    const overflowSels = JSON.stringify(
+      this.selectors.imageOverflowButton ?? [
+        "button[data-test-id='image-overflow-menu-button']",
+        "button[data-testid='image-overflow-menu-button']",
+      ],
+    );
+    const payloads: ImagePayload[] = [];
+    let accumulated = 0;
+    const maxBytes = this.policy.limits.max_output_bytes;
+
+    try {
+      await session.send('Page.setDownloadBehavior', {
+        behavior: 'allow',
+        downloadPath: stagingDir,
+      });
+
+      const buttonCount = await session.evaluate<number>(
+        `(() => {
+          const respSels = ${respSels};
+          const overflowSels = ${overflowSels};
+          let resp = null;
+          for (const s of respSels) {
+            const list = Array.from(document.querySelectorAll(s));
+            if (list.length > 0) { resp = list[list.length - 1]; break; }
+          }
+          if (!resp) return 0;
+          for (const s of overflowSels) {
+            const btns = resp.querySelectorAll(s);
+            if (btns.length > 0) return btns.length;
+          }
+          return 0;
+        })()`,
+      );
+
+      for (let idx = 0; idx < Math.min(buttonCount, 4); idx += 1) {
+        if (accumulated >= maxBytes) break;
+        const beforeFiles = new Set(fs.readdirSync(stagingDir));
+
+        const opened = await session.evaluate<boolean>(
+          `(() => {
+            const respSels = ${respSels};
+            const overflowSels = ${overflowSels};
+            let resp = null;
+            for (const s of respSels) {
+              const list = Array.from(document.querySelectorAll(s));
+              if (list.length > 0) { resp = list[list.length - 1]; break; }
+            }
+            if (!resp) return false;
+            for (const s of overflowSels) {
+              const btns = Array.from(resp.querySelectorAll(s));
+              if (btns[${idx}]) {
+                btns[${idx}].click();
+                return true;
+              }
+            }
+            return false;
+          })()`,
+        );
+        if (!opened) continue;
+
+        await sleep(400);
+        const clickedDownload = await session.evaluate<boolean>(
+          `(() => {
+            const items = Array.from(document.querySelectorAll('[role="menu"] [role="menuitem"], [role="menuitem"], .cdk-overlay-container [role="menuitem"]'));
+            const dl = items.find((el) => {
+              const t = (el.innerText || el.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+              return t === '下載' || t === 'download' || t.includes('下載') || t.includes('download');
+            });
+            if (!dl) return false;
+            dl.click();
+            return true;
+          })()`,
+        );
+        if (!clickedDownload) {
+          await this.pressEscape(session);
+          continue;
+        }
+
+        const deadline = Date.now() + 12_000;
+        while (Date.now() < deadline) {
+          await sleep(350);
+          const candidates = fs
+            .readdirSync(stagingDir)
+            .filter(
+              (f) =>
+                !beforeFiles.has(f) &&
+                !f.endsWith('.crdownload') &&
+                !f.endsWith('.tmp') &&
+                !f.endsWith('.part'),
+            );
+          if (candidates.length === 0) continue;
+
+          for (const fileName of candidates) {
+            const fullPath = path.join(stagingDir, fileName);
+            const buf = fs.readFileSync(fullPath);
+            if (buf.byteLength === 0) continue;
+            if (accumulated + buf.byteLength > maxBytes) {
+              warnings.push(`SKIPPED_OVERSIZED_IMAGE_DOWNLOAD:${fileName}`);
+              continue;
+            }
+            const mime = this.detectImageMime(buf);
+            accumulated += buf.byteLength;
+            payloads.push({ ext: mimeToExt(mime), bytes: buf });
+          }
+          break;
+        }
+      }
+
+      if (payloads.length > 0) {
+        warnings.push('IMAGE_FALLBACK_OVERFLOW_MENU');
+      }
+      return payloads;
+    } catch (err) {
+      warnings.push(`IMAGE_OVERFLOW_DOWNLOAD_FAILED:${String(err).slice(0, 80)}`);
+      return [];
+    } finally {
+      try {
+        fs.rmSync(stagingDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+      } catch {
+        // ignore transient Windows handle
+      }
+    }
   }
 
   private async downloadExportedArtifacts(
@@ -1835,6 +2157,12 @@ export class GeminiWorker {
       const stopSels = ${JSON.stringify(this.selectors.stopButton)};
       const respSels = ${JSON.stringify(this.selectors.responseContainer)};
       const confirmSels = ${JSON.stringify(this.selectors.researchPlanConfirmButton)};
+      const imgOverflowSels = ${JSON.stringify(
+        this.selectors.imageOverflowButton ?? [
+          "button[data-test-id='image-overflow-menu-button']",
+          "button[data-testid='image-overflow-menu-button']",
+        ],
+      )};
       const before = ${JSON.stringify(beforeCount)};
       const maxWait = ${JSON.stringify(maxWaitMs)};
       const quietMs = ${JSON.stringify(quietMs)};
@@ -1858,6 +2186,9 @@ export class GeminiWorker {
         const imgEls = latest ? Array.from(latest.querySelectorAll('img')) : [];
         const latestImageCount = imgEls.length;
         const imagesPending = imgEls.filter((img) => Boolean(img.currentSrc || img.src) && !img.complete).length;
+        const hasImageOverflowButton = Boolean(
+          latest && imgOverflowSels.some((s) => Boolean(latest.querySelector(s))),
+        );
         return {
           url: location.href,
           hasAuthIndicator,
@@ -1868,6 +2199,7 @@ export class GeminiWorker {
           latestTextLen,
           latestImageCount,
           imagesPending,
+          hasImageOverflowButton,
         };
       }
 
@@ -1880,7 +2212,7 @@ export class GeminiWorker {
         let settledTimer = null;
         let maxTimer = null;
         let done = false;
-        let lastSignature = first.responseCount + ':' + first.latestTextLen + ':' + first.latestImageCount + ':' + first.imagesPending + ':' + first.isGenerating;
+        let lastSignature = first.responseCount + ':' + first.latestTextLen + ':' + first.latestImageCount + ':' + first.imagesPending + ':' + first.hasImageOverflowButton + ':' + first.isGenerating;
 
         function finish(state, settled) {
           if (done) return;
@@ -1899,7 +2231,7 @@ export class GeminiWorker {
             finish(st, false);
             return;
           }
-          const sig = st.responseCount + ':' + st.latestTextLen + ':' + st.latestImageCount + ':' + st.imagesPending + ':' + st.isGenerating;
+          const sig = st.responseCount + ':' + st.latestTextLen + ':' + st.latestImageCount + ':' + st.imagesPending + ':' + st.hasImageOverflowButton + ':' + st.isGenerating;
           if (sig !== lastSignature) {
             lastSignature = sig;
             if (settledTimer) {
@@ -1907,26 +2239,28 @@ export class GeminiWorker {
               settledTimer = null;
             }
           }
+          const hasContent = st.latestTextLen > 0 || st.latestImageCount > 0 || st.hasImageOverflowButton;
           const hasNewResponse =
             st.responseCount > before ||
-            (before === 0 && (st.latestTextLen > 0 || st.latestImageCount > 0));
+            (before === 0 && hasContent);
           const readyToSettle =
             hasNewResponse &&
             !st.isGenerating &&
             st.imagesPending === 0 &&
-            (st.latestTextLen > 0 || st.latestImageCount > 0);
+            hasContent;
           if (readyToSettle) {
             if (!settledTimer) {
               settledTimer = setTimeout(() => {
                 const recheck = snapshot();
+                const stillHasContent = recheck.latestTextLen > 0 || recheck.latestImageCount > 0 || recheck.hasImageOverflowButton;
                 const stillNew =
                   recheck.responseCount > before ||
-                  (before === 0 && (recheck.latestTextLen > 0 || recheck.latestImageCount > 0));
+                  (before === 0 && stillHasContent);
                 if (
                   stillNew &&
                   !recheck.isGenerating &&
                   recheck.imagesPending === 0 &&
-                  (recheck.latestTextLen > 0 || recheck.latestImageCount > 0)
+                  stillHasContent
                 ) {
                   finish(recheck, true);
                 } else {
@@ -2681,9 +3015,11 @@ export class GeminiWorker {
           };
         }
 
+        const hasPollContent =
+          poll.latestTextLen > 0 || poll.latestImageCount > 0 || Boolean(poll.hasImageOverflowButton);
         const hasNewResponse =
           poll.responseCount > beforeCount ||
-          (beforeCount === 0 && (poll.latestTextLen > 0 || poll.latestImageCount > 0));
+          (beforeCount === 0 && hasPollContent);
         const imagesPending = poll.imagesPending ?? 0;
 
         if (poll.settled === true && hasNewResponse && !poll.isGenerating && imagesPending === 0) {
@@ -2695,7 +3031,7 @@ export class GeminiWorker {
           hasNewResponse &&
           !poll.isGenerating &&
           imagesPending === 0 &&
-          (poll.latestTextLen > 0 || poll.latestImageCount > 0)
+          hasPollContent
         ) {
           if (poll.latestTextLen === lastLen && poll.latestImageCount === lastImgCount) {
             stablePolls += 1;
@@ -2726,10 +3062,16 @@ export class GeminiWorker {
 
       const extracted = await this.extractResponsePayload(session, 'latest');
       const sanitized = sanitizeMarkdown(extracted.markdown);
-      const { payloads: imagePayloads, warnings: imgWarnings } = this.decodeAllowedImages(
+      const { payloads: decodedImages, warnings: imgWarnings } = this.decodeAllowedImages(
         extracted.images,
       );
       const allWarnings = [...warnings, ...sanitized.warnings, ...imgWarnings];
+      const imagePayloads =
+        decodedImages.length > 0
+          ? decodedImages
+          : extracted.hasImageOverflowMenu
+            ? await this.downloadImagesViaOverflowMenu(session, outDir, allWarnings)
+            : [];
       const exportedFiles =
         extracted.hasExportArtifact
           ? await this.downloadExportedArtifacts(session, outDir, allWarnings)
@@ -2945,10 +3287,16 @@ export class GeminiWorker {
 
       const extracted = await this.extractResponsePayload(session, scope);
       const sanitized = sanitizeMarkdown(extracted.markdown);
-      const { payloads: imagePayloads, warnings: imgWarnings } = this.decodeAllowedImages(
+      const { payloads: decodedImages, warnings: imgWarnings } = this.decodeAllowedImages(
         extracted.images,
       );
       const allWarnings = [...sanitized.warnings, ...imgWarnings];
+      const imagePayloads =
+        decodedImages.length > 0
+          ? decodedImages
+          : extracted.hasImageOverflowMenu
+            ? await this.downloadImagesViaOverflowMenu(session, outDir, allWarnings)
+            : [];
       const exportedFiles =
         extracted.hasExportArtifact
           ? await this.downloadExportedArtifacts(session, outDir, allWarnings)
