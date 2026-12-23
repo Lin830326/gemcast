@@ -531,6 +531,58 @@ test('CLI 端到端：bundle、bundle-verify 與 project 子命令可獨立透�
     const projectParsed = JSON.parse(projectStdout) as { ok: boolean; metrics: { projectedFindings: number } };
     assert.equal(projectParsed.ok, true);
     assert.equal(projectParsed.metrics.projectedFindings, 1);
+
+    // Also verify README-style multi-value flags: `--file a b` and `--in r1 r2`
+    fs.writeFileSync(path.join(repoDir, 'src/extra.ts'), 'export const extra = 7;\n', 'utf8');
+    execFileSync('git', ['add', 'src/extra.ts'], { cwd: repoDir, stdio: 'ignore' });
+    const multiBundleOut = path.join(outDir, 'multi.md');
+    const multiBundleStdout = execFileSync(
+      process.execPath,
+      [
+        path.join(PROJECT_ROOT, 'src', 'cli.ts'),
+        'bundle',
+        '--root',
+        repoDir,
+        '--file',
+        'src/app.ts',
+        'src/extra.ts',
+        '--out',
+        multiBundleOut,
+        '--compact',
+      ],
+      { encoding: 'utf8', timeout: 15_000 },
+    );
+    const multiBundleParsed = JSON.parse(multiBundleStdout) as { ok: boolean; fileCount: number };
+    assert.equal(multiBundleParsed.ok, true);
+    assert.equal(multiBundleParsed.fileCount, 2);
+
+    const reportPath2 = path.join(outDir, 'r2.md');
+    fs.writeFileSync(
+      reportPath2,
+      '<<<FINDINGS_JSON>>>[{"severity":"HIGH","category":"concurrency","target":"src/extra.ts:1","title":"Second finding","flaw":"Demo flaw 2","minimal_fix":"Fix 2"}]<<<END_FINDINGS_JSON>>>\n',
+      'utf8',
+    );
+    const multiProjectStdout = execFileSync(
+      process.execPath,
+      [
+        path.join(PROJECT_ROOT, 'src', 'cli.ts'),
+        'project',
+        '--in',
+        reportPath,
+        reportPath2,
+        '--out',
+        path.join(outDir, 'triage-multi.json'),
+        '--compact',
+      ],
+      { encoding: 'utf8', timeout: 15_000 },
+    );
+    const multiProjectParsed = JSON.parse(multiProjectStdout) as {
+      ok: boolean;
+      metrics: { inputFiles: number; projectedFindings: number };
+    };
+    assert.equal(multiProjectParsed.ok, true);
+    assert.equal(multiProjectParsed.metrics.inputFiles, 2);
+    assert.equal(multiProjectParsed.metrics.projectedFindings, 2);
   } finally {
     fs.rmSync(repoDir, { recursive: true, force: true });
     fs.rmSync(outDir, { recursive: true, force: true });

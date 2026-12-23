@@ -2,16 +2,19 @@
   "promptInput": [
     "rich-textarea div[contenteditable='true'][role='textbox']",
     "div.ql-editor[contenteditable='true']",
+    "div[data-test-id='prompt-input'] div[contenteditable='true']",
     "div[contenteditable='true'][aria-label*='Gemini' i]",
     "div[contenteditable='true'][role='textbox']"
   ],
   "sendButton": [
+    "button[data-test-id='send-button']:not([disabled])",
     "button.send-button:not([disabled])",
     "button[aria-label*='Send' i]:not([disabled])",
     "button[aria-label*='傳送']:not([disabled])",
     "button[aria-label*='提交']:not([disabled])"
   ],
   "stopButton": [
+    "button[data-test-id='stop-button']",
     "button[aria-label*='Stop' i]",
     "button[aria-label*='停止']",
     "button.stop-button",
@@ -19,23 +22,34 @@
   ],
   "responseContainer": [
     "model-response",
+    "section[data-test-id='model-response']",
+    "[data-test-id='model-response']",
     "message-content",
     "response-container"
   ],
   "responseMarkdown": [
     ".markdown",
     ".model-response-text",
-    "message-content .markdown"
+    "message-content .markdown",
+    "[data-model-response-turn-id]",
+    "[data-highlight-to-ask-host]",
+    "section[data-test-id='model-response'] > div:not([role='toolbar']):not([data-testid='chat-thought-card'])"
   ],
   "userMessage": [
     "user-query",
+    "section[data-test-id='user-query']",
+    "[data-test-id='user-query']",
     ".query-text",
     "user-query-content"
   ],
   "fileInput": [
+    "input[type='file'][multiple]",
     "input[type='file']"
   ],
   "uploadTrigger": [
+    "button[aria-label*='開啟輸入選單']",
+    "button[aria-label*='Open input menu' i]",
+    "button[aria-label*='選取工具和上傳']",
     "button[aria-label*='上傳與工具']",
     "button[aria-label*='Upload' i]",
     "button[aria-label*='上傳']",
@@ -43,11 +57,16 @@
     "button[aria-label*='新增檔案']"
   ],
   "newChatButton": [
+    "button[data-test-id='new-chat-button']",
+    "a[data-test-id='new-chat-button']",
     "a[href='/app']",
+    "a[aria-label*='新對話']",
+    "button[aria-label*='新對話']",
     "button[aria-label*='New chat' i]",
     "button[aria-label*='新增對話']"
   ],
   "surfaceButton": [
+    "button[role='tab']",
     "button.gem-segmented-button-action"
   ],
   "modelPickerButton": [
@@ -55,8 +74,12 @@
     "button.input-area-switch"
   ],
   "toolsMenuButton": [
+    "button[aria-label*='開啟輸入選單']",
+    "button[aria-label*='Open input menu' i]",
+    "button[aria-label*='選取工具和上傳']",
+    "button[aria-label*='選取工具']",
     "button[aria-label*='上傳與工具']",
-    "button[aria-label*='工具']",
+    "button[aria-label='工具']",
     "button[aria-label*='Tools' i]"
   ],
   "modeButtons": {

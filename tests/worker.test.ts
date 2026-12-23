@@ -991,3 +991,113 @@ test('GeminiWorker.ask：端點身分驗證失敗時由 A-Lang dispatch_guard �
     }
   }
 });
+
+test('GeminiWorker.checkHealth：分頁仍在 about:blank 時不得誤判為 READY', async () => {
+  const policy = loadPolicy();
+  const env = setupIsolatedProfile(policy.cdpPort);
+  try {
+    const session = new MockCdpSession([
+      () => ({ url: 'about:blank', hasAuthIndicator: false, hasCaptcha: false }),
+    ]);
+    const worker = new GeminiWorker({
+      policy,
+      cdpClient: new MockCdpClient([DEFAULT_TARGET], () => session),
+      rateLimiter: new HourlyRateLimiter(env.stateDir),
+      profileDir: env.profileDir,
+    });
+    const health = await worker.checkHealth();
+    assert.equal(health.ok, false);
+    assert.equal(health.status, 'NO_GEMINI_TAB');
+    assert.equal(health.url, 'about:blank');
+  } finally {
+    try {
+      fs.rmSync(env.root, { recursive: true, force: true, maxRetries: 6, retryDelay: 80 });
+    } catch {
+      // ignore transient Windows AV handle on %TEMP% cleanup
+    }
+  }
+});
+
+test('GeminiWorker.ask：Base-UI 更多工具子選單（menuitemcheckbox）切換與防重複反勾選', async () => {
+  const policy = loadPolicy();
+  const env = setupIsolatedProfile(policy.cdpPort);
+  const evalExprs: string[] = [];
+  try {
+    const session = new MockCdpSession([
+      // 1. inspectPageAuth
+      () => ({ url: 'https://gemini.google.com/app', hasAuthIndicator: false, hasCaptcha: false }),
+      // 2. selectToolMode('canvas') directHit -> false
+      () => false,
+      // 3. selectToolMode('canvas') open toolsMenuButton -> true
+      () => true,
+      // 4. selectToolMode('canvas') top menu findAndClickModeItem -> NOT_FOUND
+      (expr) => {
+        evalExprs.push(expr);
+        return 'NOT_FOUND';
+      },
+      // 5. selectToolMode('canvas') click "更多工具" submenu -> rect
+      () => ({ x: 100, y: 200 }),
+      // 6. selectToolMode('canvas') submenu findAndClickModeItem -> ALREADY_ON (must NOT uncheck!)
+      (expr) => {
+        evalExprs.push(expr);
+        return 'ALREADY_ON';
+      },
+      // 7. beforeCount
+      () => 0,
+      // 8. focus promptInput
+      () => true,
+      // 9. click sendButton
+      () => true,
+      // 10. confirm submission
+      () => true,
+      // 11. poll (settled)
+      (expr) => {
+        evalExprs.push(expr);
+        return {
+          url: 'https://gemini.google.com/app/c1',
+          hasAuthIndicator: false,
+          hasCaptcha: false,
+          responseCount: 1,
+          isGenerating: false,
+          hasResearchConfirm: false,
+          latestTextLen: 10,
+          latestImageCount: 0,
+          imagesPending: 0,
+          settled: true,
+        };
+      },
+      // 12. extractResponsePayload
+      (expr) => {
+        evalExprs.push(expr);
+        return { url: 'https://gemini.google.com/app/c1', markdown: 'Canvas 測試成功', images: [] };
+      },
+    ]);
+
+    const worker = new GeminiWorker({
+      policy,
+      cdpClient: new MockCdpClient([DEFAULT_TARGET], () => session),
+      rateLimiter: new HourlyRateLimiter(env.stateDir),
+      profileDir: env.profileDir,
+      pollIntervalMs: 5,
+    });
+
+    const res = await worker.ask({
+      prompt: '測試 Canvas 子選單',
+      mode: 'canvas',
+      outDir: env.outDir,
+      workspacePath: env.root,
+    });
+
+    assert.equal(res.status, 'COMPLETED', JSON.stringify(res));
+    assert.equal(res.warnings?.includes('MODE_TOGGLE_NOT_FOUND:canvas'), false);
+    assert.ok(evalExprs.some((e) => e.includes('menuitemcheckbox')), '應查詢 role="menuitemcheckbox"');
+    assert.ok(evalExprs.some((e) => e.includes('data-turn-status')), '長輪詢應偵測 data-turn-status="streaming"');
+    assert.ok(evalExprs.some((e) => e.includes('chat-thought-card')), '序列化與輪詢應處理 chat-thought-card');
+  } finally {
+    try {
+      fs.rmSync(env.root, { recursive: true, force: true, maxRetries: 6, retryDelay: 80 });
+    } catch {
+      // ignore transient Windows AV handle on %TEMP% cleanup
+    }
+  }
+});

@@ -27,19 +27,22 @@ function parseArgs(argv: string[]): ParsedArgs {
   for (let i = 1; i < argv.length; i += 1) {
     const token = argv[i];
     if (!token.startsWith('--')) continue;
-    const key = token.slice(2);
+    const rawKey = token.slice(2);
+    const key = rawKey === 'in' ? 'input' : rawKey;
     const next = argv[i + 1];
     const hasValue = next !== undefined && !next.startsWith('--');
 
     if (key === 'attach' || key === 'file' || key === 'input') {
       if (!hasValue) continue;
       const existing = flags[key];
-      if (Array.isArray(existing)) {
-        existing.push(next);
-      } else {
-        flags[key] = [next];
+      const list = Array.isArray(existing) ? existing : [];
+      let j = i + 1;
+      while (j < argv.length && !argv[j].startsWith('--')) {
+        list.push(argv[j]);
+        j += 1;
       }
-      i += 1;
+      flags[key] = list;
+      i = j - 1;
       continue;
     }
 
@@ -72,9 +75,9 @@ function printHelp(): void {
     '  node src/cli.ts ask (--prompt "..." | --prompt-file path) [--session-key key] [--surface chat|task] [--mode chat|deep_research|image|canvas] [--model default|auto|fast|thinking|pro] [--thinking-level default|low|medium|high] [--attach file ...] [--out dir] [--workspace dir] [--new-chat] [--auto-confirm-research] [--timeout-ms N] [--compact]',
     '  node src/cli.ts batch --file tasks.json [--concurrency 1..3] [--compact]',
     '  node src/cli.ts export [--scope latest|all] [--session-key key] [--out dir] [--workspace dir] [--compact]',
-    '  node src/cli.ts bundle --root dir --out bundle.md --file path [--file path ...] [--allow-untracked] [--max-bytes N] [--title "..."] [--compact]',
+    '  node src/cli.ts bundle --root dir --out bundle.md --file path [path ...] [--allow-untracked] [--max-bytes N] [--title "..."] [--compact]',
     '  node src/cli.ts bundle-verify --manifest bundle.md.manifest.json [--compact]',
-    '  node src/cli.ts project --input report.md [--input report2.md ...] [--out triage.json] [--min-severity CRITICAL|HIGH|MEDIUM|LOW|INFO] [--max-items N] [--max-bytes N] [--compact]',
+    '  node src/cli.ts project (--input|--in) report.md [report2.md ...] [--out triage.json] [--min-severity CRITICAL|HIGH|MEDIUM|LOW|INFO] [--max-items N] [--max-bytes N] [--compact]',
   ];
   process.stdout.write(lines.join('\n') + '\n');
 }

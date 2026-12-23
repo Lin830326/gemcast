@@ -284,7 +284,17 @@ export const IN_PAGE_MARKDOWN_SERIALIZER_FN = `function serializeNodeToMarkdown(
     }
     if (node.nodeType !== 1) return '';
     const tag = node.tagName.toLowerCase();
-    if (tag === 'script' || tag === 'style' || tag === 'noscript' || tag === 'svg' || tag === 'button') {
+    if (
+      tag === 'script' ||
+      tag === 'style' ||
+      tag === 'noscript' ||
+      tag === 'svg' ||
+      tag === 'button' ||
+      (node.getAttribute &&
+        (node.getAttribute('role') === 'toolbar' ||
+          node.getAttribute('data-testid') === 'chat-thought-card' ||
+          String(node.getAttribute('data-stream-block') || '').includes('FollowUp')))
+    ) {
       return '';
     }
     if (tag === 'br') return '\\n';
@@ -802,7 +812,7 @@ export class GeminiWorker {
       if (signal?.aborted) return;
       const ready = await session.evaluate<boolean>(
         `(() => {
-          const onFreshHome = location.pathname === '/app' || location.pathname === '/app/';
+          const onFreshHome = /^(?:\\/u\\/\\d+)?\\/app\\/?$/.test(location.pathname);
           const pSels = ${JSON.stringify(this.selectors.promptInput)};
           const rSels = ${JSON.stringify(this.selectors.responseContainer)};
           const hasPrompt = pSels.some((s) => Boolean(document.querySelector(s)));
@@ -834,6 +844,38 @@ export class GeminiWorker {
       })()`,
       { signal },
     );
+  }
+
+  private async waitForPageAuthReady(
+    session: CdpSessionLike,
+    maxWaitMs: number,
+    signal?: AbortSignal,
+  ): Promise<PageAuthCheck> {
+    let auth = await this.inspectPageAuth(session, signal);
+    if (
+      this.injectedCdpClient ||
+      isAllowedOrigin(auth.url, this.policy.allowedOrigins) ||
+      isAuthChallengeUrl(auth.url, this.policy.authChallengeHosts) ||
+      auth.hasAuthIndicator ||
+      auth.hasCaptcha
+    ) {
+      return auth;
+    }
+    const deadline = Date.now() + maxWaitMs;
+    while (Date.now() < deadline && !signal?.aborted) {
+      await sleep(350, signal);
+      if (signal?.aborted) break;
+      auth = await this.inspectPageAuth(session, signal);
+      if (
+        isAllowedOrigin(auth.url, this.policy.allowedOrigins) ||
+        isAuthChallengeUrl(auth.url, this.policy.authChallengeHosts) ||
+        auth.hasAuthIndicator ||
+        auth.hasCaptcha
+      ) {
+        break;
+      }
+    }
+    return auth;
   }
 
   async checkHealth(opts: { autoLaunch?: boolean } = {}): Promise<GeminiHealthResult> {
@@ -969,7 +1011,7 @@ export class GeminiWorker {
       this.policy.timeoutsMs.cdp,
     );
     try {
-      const auth = await this.inspectPageAuth(session);
+      const auth = await this.waitForPageAuthReady(session, 8_000);
       if (
         isAuthChallengeUrl(auth.url, this.policy.authChallengeHosts) ||
         auth.hasAuthIndicator ||
@@ -991,6 +1033,23 @@ export class GeminiWorker {
           details: auth.hasCaptcha
             ? '偵測到驗證碼或人機驗證，請在隔離 Chrome 視窗手動完成。'
             : '偵測到尚未登入 Gemini，請在隔離 Chrome 視窗手動完成 Google 登入。若遇到「這個瀏覽器或應用程式可能不安全」，請關閉隔離 Chrome 後改執行 node src/cli.ts login 完成首次登入並關閉，再重新 launch。',
+        };
+      }
+      if (!isAllowedOrigin(auth.url, this.policy.allowedOrigins)) {
+        return {
+          ok: false,
+          status: 'NO_GEMINI_TAB',
+          url: auth.url,
+          browserVersion,
+          profileDir: this.profileDir,
+          cdpPort: ep.port,
+          endpointVerified: true,
+          endpointSource: ep.source,
+          openGeminiTabs: geminiTabs.length,
+          activeLeases,
+          desktopGemini: desktopSummary,
+          hourlyRemaining,
+          details: `隔離 Chrome 分頁尚未完成導向 Gemini（目前 URL：${auth.url}）。請稍候再重試 health。`,
         };
       }
       return {
@@ -1078,6 +1137,9 @@ export class GeminiWorker {
       this.policy.timeoutsMs.cdp,
     );
     try {
+      if (!this.injectedCdpClient) {
+        await this.waitForPageAuthReady(session, 8_000);
+      }
       const flatMap: Record<string, string[]> = {
         promptInput: this.selectors.promptInput,
         sendButton: this.selectors.sendButton,
@@ -1088,9 +1150,14 @@ export class GeminiWorker {
         fileInput: this.selectors.fileInput,
         uploadTrigger: this.selectors.uploadTrigger,
         newChatButton: this.selectors.newChatButton,
-        surfaceButton: this.selectors.surfaceButton ?? ['button.gem-segmented-button-action'],
+        surfaceButton: this.selectors.surfaceButton ?? ["button[role='tab']", 'button.gem-segmented-button-action'],
         modelPickerButton: this.selectors.modelPickerButton ?? ["button[data-test-id='bard-mode-menu-button']"],
-        toolsMenuButton: this.selectors.toolsMenuButton ?? ["button[aria-label*='上傳與工具']"],
+        toolsMenuButton: this.selectors.toolsMenuButton ?? [
+          "button[aria-label*='開啟輸入選單']",
+          "button[aria-label*='Open input menu' i]",
+          "button[aria-label*='選取工具和上傳']",
+          "button[aria-label*='上傳與工具']",
+        ],
         mode_deep_research: this.selectors.modeButtons.deep_research,
         mode_image: this.selectors.modeButtons.image,
         mode_canvas: this.selectors.modeButtons.canvas ?? ["button[aria-label*='Canvas' i]"],
@@ -1319,9 +1386,15 @@ export class GeminiWorker {
         downloadPath: resolvedOutDir,
       });
 
+      const respSels = JSON.stringify(this.selectors.responseContainer);
       const expanded = await session.evaluate<boolean>(
         `(() => {
-          const resp = Array.from(document.querySelectorAll('model-response')).pop();
+          const respSels = ${respSels};
+          let resp = null;
+          for (const s of respSels) {
+            const list = Array.from(document.querySelectorAll(s));
+            if (list.length > 0) { resp = list[list.length - 1]; break; }
+          }
           if (!resp) return false;
           const btn = Array.from(resp.querySelectorAll('button')).find((b) => {
             const t = (b.innerText || '').trim().toLowerCase();
@@ -1337,9 +1410,16 @@ export class GeminiWorker {
       await sleep(450);
       const clickedDownload = await session.evaluate<boolean>(
         `(() => {
+          const respSels = ${respSels};
+          let resp = null;
+          for (const s of respSels) {
+            const list = Array.from(document.querySelectorAll(s));
+            if (list.length > 0) { resp = list[list.length - 1]; break; }
+          }
           const scopes = [
-            Array.from(document.querySelectorAll('model-response')).pop(),
+            resp,
             document.querySelector('.cdk-overlay-container'),
+            document.querySelector('[role="menu"]'),
           ].filter(Boolean);
           for (const scope of scopes) {
             const items = Array.from(scope.querySelectorAll('gem-menu-item, [role="menuitem"], button, a'));
@@ -1437,7 +1517,10 @@ export class GeminiWorker {
     surface: GeminiSurface,
     warnings: string[],
   ): Promise<void> {
-    const surfaceSels = this.selectors.surfaceButton ?? ['button.gem-segmented-button-action'];
+    const surfaceSels = this.selectors.surfaceButton ?? [
+      "button[role='tab']",
+      'button.gem-segmented-button-action',
+    ];
     const hints = surface === 'task' ? ['任務', 'tasks', 'task', 'agent'] : ['對話', 'chat'];
     const clicked = await session.evaluate<boolean>(
       `(() => {
@@ -1492,7 +1575,7 @@ export class GeminiWorker {
 
     const tierHints: Record<Exclude<GeminiModelTier, 'default'>, string[]> = {
       auto: ['自動', 'auto'],
-      fast: ['hydrogen', 'fast', 'flash', '快速', '全天候'],
+      fast: ['hydrogen', 'helium', '氦', 'fast', 'flash', '快速', '全天候'],
       thinking: ['neon', 'thinking', '深入分析', '思考'],
       pro: ['carbon', 'pro', 'ultra', '複雜任務', '程式編寫'],
     };
@@ -1650,10 +1733,14 @@ export class GeminiWorker {
       return;
     }
 
-    // Fallback: open tools menu ("上傳與工具" / "Tools") and search inside
+    // Fallback: open tools menu ("開啟輸入選單" / "上傳與工具" / "Tools") and search inside (+ "更多工具" submenu)
     const toolsSels = this.selectors.toolsMenuButton ?? [
+      "button[aria-label*='開啟輸入選單']",
+      "button[aria-label*='Open input menu' i]",
+      "button[aria-label*='選取工具和上傳']",
+      "button[aria-label*='選取工具']",
       "button[aria-label*='上傳與工具']",
-      "button[aria-label*='工具']",
+      "button[aria-label='工具']",
       "button[aria-label*='Tools' i]",
     ];
     const openedTools = await session.evaluate<boolean>(
@@ -1672,23 +1759,69 @@ export class GeminiWorker {
     }
     await sleep(350);
 
-    const menuHit = await session.evaluate<boolean>(
-      `(() => {
-        const hints = ${JSON.stringify(textHints)};
-        const items = Array.from(document.querySelectorAll('[role="menuitem"], [role="menuitemradio"], [role="option"]'));
-        for (const item of items) {
-          const txt = (item.innerText || item.getAttribute('aria-label') || '').toLowerCase();
-          if (hints.some((h) => txt.includes(h))) {
+    const findAndClickModeItem = () =>
+      session.evaluate<'CLICKED' | 'ALREADY_ON' | 'NOT_FOUND'>(
+        `(() => {
+          const hints = ${JSON.stringify(textHints)};
+          const items = Array.from(document.querySelectorAll('[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"]'));
+          for (const item of items) {
+            const txt = (item.innerText || item.getAttribute('aria-label') || '').toLowerCase();
+            if (!hints.some((h) => txt.includes(h))) continue;
+            if (item.getAttribute('aria-checked') === 'true') {
+              return 'ALREADY_ON';
+            }
             item.click();
-            return true;
+            return 'CLICKED';
           }
-        }
-        return false;
-      })()`,
-    );
-    if (menuHit) {
+          return 'NOT_FOUND';
+        })()`,
+      );
+
+    const topHit = await findAndClickModeItem();
+    if (topHit === 'CLICKED') {
       await sleep(350);
       return;
+    }
+    if (topHit === 'ALREADY_ON') {
+      await this.pressEscape(session);
+      await sleep(150);
+      return;
+    }
+
+    // New Base-UI composer groups tools (Canvas / Deep Research / ...) under a "更多工具 / More tools" submenu
+    const subRect = await session.evaluate<{ x: number; y: number } | null>(
+      `(() => {
+        const el = Array.from(document.querySelectorAll('[role="menuitem"], button')).find((e) => {
+          const t = (e.innerText || '').toLowerCase();
+          return t.includes('更多工具') || t.includes('more tools');
+        });
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        el.click();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      })()`,
+    );
+    if (subRect) {
+      await session.send('Input.dispatchMouseEvent', {
+        type: 'mouseMoved',
+        x: subRect.x,
+        y: subRect.y,
+      });
+      await sleep(400);
+      const subHit = await findAndClickModeItem();
+      if (subHit === 'CLICKED') {
+        await sleep(350);
+        return;
+      }
+      if (subHit === 'ALREADY_ON') {
+        await this.pressEscape(session);
+        await sleep(150);
+        await this.pressEscape(session);
+        await sleep(150);
+        return;
+      }
+      await this.pressEscape(session);
+      await sleep(150);
     }
 
     await this.pressEscape(session);
@@ -1709,7 +1842,6 @@ export class GeminiWorker {
       function snapshot() {
         const hasAuthIndicator = authSels.some((s) => Boolean(document.querySelector(s)));
         const hasCaptcha = captchaSels.some((s) => Boolean(document.querySelector(s)));
-        const isGenerating = stopSels.some((s) => Boolean(document.querySelector(s)));
         const hasResearchConfirm = confirmSels.some((s) => Boolean(document.querySelector(s)));
 
         let nodes = [];
@@ -1718,6 +1850,10 @@ export class GeminiWorker {
           if (found.length > 0) { nodes = found; break; }
         }
         const latest = nodes.length > 0 ? nodes[nodes.length - 1] : null;
+        const isGenerating =
+          stopSels.some((s) => Boolean(document.querySelector(s))) ||
+          Boolean(latest && latest.getAttribute('data-turn-status') === 'streaming') ||
+          Boolean(latest && latest.querySelector("[data-testid='chat-turn-thinking']"));
         const latestTextLen = latest ? (latest.innerText || latest.textContent || '').trim().length : 0;
         const imgEls = latest ? Array.from(latest.querySelectorAll('img')) : [];
         const latestImageCount = imgEls.length;
@@ -2081,7 +2217,7 @@ export class GeminiWorker {
         };
       }
 
-      const auth = await this.inspectPageAuth(session, signal);
+      const auth = await this.waitForPageAuthReady(session, 10_000, signal);
       if (
         isAuthChallengeUrl(auth.url, this.policy.authChallengeHosts) ||
         auth.hasAuthIndicator ||

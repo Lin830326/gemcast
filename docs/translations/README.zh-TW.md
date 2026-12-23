@@ -76,7 +76,7 @@
 
 **把這段指令直接貼給你的 Coding Agent**（Antigravity、Claude Code、Cursor、Codex、Gemini CLI）：
 
-> Clone `https://github.com/Lin830326/gemcast`，執行 `npm test`（83 項測試，Node >= 24 零依賴）與 `node src/cli.ts policy-check`，接著打包安裝原生 Antigravity Plugin（`npm run plugin:build` ＋ `agy plugin install ./plugin`）或將 `src/mcp_server.ts` 掛載為 stdio MCP Server 並呼叫 `gemini_health` 驗證隔離 Chrome 設定檔。
+> Clone `https://github.com/Lin830326/gemcast`，執行 `npm test`（85 項測試，Node >= 24 零依賴）與 `node src/cli.ts policy-check`，接著打包安裝原生 Antigravity Plugin（`npm run plugin:build` ＋ `agy plugin install ./plugin`）或將 `src/mcp_server.ts` 掛載為 stdio MCP Server 並呼叫 `gemini_health` 驗證隔離 Chrome 設定檔。
 
 > [!IMPORTANT]
 > **瀏覽器控制在本機執行。提示詞和附件會送到 Google。** Node.js 透過本機迴路連接專用 Chrome 設定檔。操作分頁和輪詢回覆不需要額外的模型推理，主控代理和 Gemini 仍可能計入用量。詳見[使用準則](#使用準則)。
@@ -112,7 +112,7 @@
 僅需 **Node >= 24** 與 **Google Chrome**（免執行 `npm install`；僅在修改 `specs/worker_guard.alang` 時才需安裝 `alang` CLI）。
 
 ```bash
-# 1. 取得專案並執行全部 83 項測試（Z3 規格、DLP 脫敏打包、0-Token 報告投影、跨行程協調／混沌測試、端點身分驗證、CDP/WS、Worker、併發 MCP Stdio 與架構純淨度）
+# 1. 取得專案並執行全部 85 項測試（Z3 規格、DLP 脫敏打包、0-Token 報告投影、跨行程協調／混沌測試、端點身分驗證、CDP/WS、Worker、併發 MCP Stdio 與架構純淨度）
 git clone https://github.com/Lin830326/gemcast.git
 cd gemcast
 npm test
@@ -142,8 +142,8 @@ node src/cli.ts ask --attach ./README.md --prompt "請整理這份 README 的 3 
 node src/cli.ts ask --surface chat --model thinking --mode image --prompt "畫一張 16:9 技術架構圖..." --out ./out
 
 # Fail-Closed 確定性脫敏打包＋SHA-256 防篡改檢驗
-node src/cli.ts bundle --root ./my-app --out ./out/bundle
-node src/cli.ts bundle-verify --manifest ./out/bundle/manifest.json
+node src/cli.ts bundle --root ./my-app --file src/server.ts src/auth.ts --out ./out/bundle.md
+node src/cli.ts bundle-verify --manifest ./out/bundle.md.manifest.json
 
 # 單一視窗內 3 分頁平行紅隊派工（不彈多視窗、不搶前景焦點）
 node src/cli.ts batch --file tasks.json --concurrency 3
@@ -273,7 +273,7 @@ args = ["/path/to/gemcast/src/mcp_server.ts"]
 | `npm run spec:check` | 以 `alang check --z3 --strict` 驗證 [`specs/worker_guard.alang`](../../specs/worker_guard.alang) |
 | `npm run spec:build` | 編譯規格至 [`generated/worker_guard.ts`](../../generated/worker_guard.ts) 與 [`generated/worker_guard.test.ts`](../../generated/worker_guard.test.ts) |
 | `npm run spec:cas:status` | 檢視 `.alang-cas` 內的 `worker_policy` Epoch 與 Merkle 完整性 |
-| `npm test` | 執行全部 10 份 `node:test` 套件（83 項測試：Z3 閘門、DLP 打包、0-Token 投影、政策、淨化、跨行程協調／混沌測試、端點身分驗證、CDP/WS、Worker、併發 MCP Stdio 與架構／隱私衛生檢查） |
+| `npm test` | 執行全部 10 份 `node:test` 套件（85 項測試：Z3 閘門、DLP 打包、0-Token 投影、政策、淨化、跨行程協調／混沌測試、端點身分驗證、CDP/WS、Worker、併發 MCP Stdio 與架構／隱私衛生檢查） |
 | `npm run cli` | 執行 `src/cli.ts`（`login`、`launch`、`doctor`、`health`、`probe`、`policy-check`、`bundle`、`bundle-verify`、`project`、`ask`、`batch`、`export`） |
 | `npm run plugin:build` | 打包原生 Google Antigravity Plugin 至 `./plugin`（`gemcast` + `gemcast-cdp`） |
 | `npm run mcp` | 啟動零依賴 JSON-RPC 2.0 Stdio MCP Server |
