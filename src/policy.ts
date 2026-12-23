@@ -194,7 +194,11 @@ export function canonicalizePath(targetPath: string): string {
     if (fs.existsSync(cursor)) {
       let realBase: string;
       try {
-        realBase = fs.realpathSync(cursor);
+        // Windows 下 fs.realpathSync 不會展開 8.3 短路徑（如 GitHub Actions 之 RUNNER~1），
+        // 優先使用 native realpath 以與 git rev-parse 回傳長路徑一致。
+        const realpathFn =
+          typeof fs.realpathSync.native === 'function' ? fs.realpathSync.native : fs.realpathSync;
+        realBase = realpathFn(cursor);
       } catch {
         realBase = cursor;
       }

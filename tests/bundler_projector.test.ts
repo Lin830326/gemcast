@@ -536,3 +536,31 @@ test('CLI 端到端：bundle、bundle-verify 與 project 子命令可獨立透�
     fs.rmSync(outDir, { recursive: true, force: true });
   }
 });
+
+test('createRedactedBundle：Windows 8.3 短路徑（如 RUNNER~1）仍可與 git ls-files 長路徑正確對齊', (t) => {
+  if (process.platform !== 'win32') {
+    t.skip('僅於 Windows 平台驗證 8.3 短路徑規範化');
+    return;
+  }
+  const repoDir = makeTempDir('gw-win83-repo-');
+  const outDir = makeTempDir('gw-win83-out-');
+  try {
+    initGitRepo(repoDir, {
+      'src/app.ts': 'export const ok = true;\n',
+    });
+    const shortRepoDir = execFileSync(
+      'cmd.exe',
+      ['/d', '/c', 'for %I in (.) do @echo %~sI'],
+      { cwd: repoDir, encoding: 'utf8', timeout: 5_000 },
+    ).trim();
+    const res = createRedactedBundle({
+      rootDir: shortRepoDir || repoDir,
+      files: ['src/app.ts'],
+      outFile: path.join(outDir, 'win83.md'),
+    });
+    assert.equal(res.ok, true);
+  } finally {
+    fs.rmSync(repoDir, { recursive: true, force: true });
+    fs.rmSync(outDir, { recursive: true, force: true });
+  }
+});
