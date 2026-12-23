@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: "💬 Bug Reports & Troubleshooting (Discussions Q&A) / 錯誤回報與疑難排解討論區"
+    url: https://github.com/Lin830326/gemcast/discussions/categories/q-a
+    about: Ask questions, report errors, or troubleshoot Chrome / CDP / login issues with the community.
+  - name: "💡 Ideas, Selector Feedback & Feature Requests / 功能許願與改版回報"
+    url: https://github.com/Lin830326/gemcast/discussions/categories/ideas
+    about: Share ideas, workflow tips, or Gemini Web UI changes.
+  - name: "📣 Release Announcements & Changelogs / 版本更新公告"
+    url: https://github.com/Lin830326/gemcast/discussions/categories/announcements
+    about: Follow latest fixes and release notes.

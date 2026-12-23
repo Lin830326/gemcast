@@ -1,0 +1,40 @@
+name: Gemini Web Selector Breakage / 網頁改版選擇器失效
+description: Report when a Gemini Web UI update breaks prompt input, model switching, tools menu, or image extraction / 回報 Gemini 網頁版改版導致元素未命中
+title: "[Selector]: "
+labels: ["selector", "bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gemini Web updates its DOM periodically. Pasting `node src/cli.ts probe` output lets us update `config/selectors.json` quickly!
+        Gemini 網頁版偶爾會改版，貼上 `node src/cli.ts probe` 的結果可以協助我們快速校正 `config/selectors.json`。
+  - type: input
+    id: locale
+    attributes:
+      label: Gemini Web UI Language / 網頁版顯示語言
+      placeholder: "e.g. zh-TW / en-US / ja-JP"
+    validations:
+      required: true
+  - type: checkboxes
+    id: features
+    attributes:
+      label: Affected features / 受影響的功能
+      options:
+        - label: Prompt input / Send / Stop button
+        - label: Model picker (Auto / Fast / Thinking / Pro)
+        - label: Tools menu (Canvas / Deep Research / Image)
+        - label: File upload (`attachPaths`)
+        - label: Response Markdown extraction / Export
+        - label: Image generation download
+  - type: textarea
+    id: probe
+    attributes:
+      label: Output of `node src/cli.ts probe` / `probe` 指令輸出
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Additional DOM details / 補充說明
+      description: Optional DOM attributes (`data-test-id`, `aria-label`, `role`) if you inspected DevTools.

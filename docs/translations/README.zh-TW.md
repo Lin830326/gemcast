@@ -279,8 +279,10 @@ args = ["/path/to/gemcast/src/mcp_server.ts"]
 | `npm run mcp` | 啟動零依賴 JSON-RPC 2.0 Stdio MCP Server |
 
 - 安全政策與威脅模型：[`SECURITY.md`](../../SECURITY.md)
+- 版本更新日誌與修復紀錄：[`CHANGELOG.md`](../../CHANGELOG.md)
 - 貢獻與 Selector 校正指南：[`CONTRIBUTING.md`](../../CONTRIBUTING.md)
 - Agent Skill 指引：[`skill/SKILL.md`](../../skill/SKILL.md)
+- 錯誤回報、網頁改版回饋與社群討論區：[GitHub Issues](https://github.com/Lin830326/gemcast/issues) · [GitHub Discussions](https://github.com/Lin830326/gemcast/discussions)
 - 語言版本：[English](../../README.md) | [繁體中文](README.zh-TW.md)
 
 ---

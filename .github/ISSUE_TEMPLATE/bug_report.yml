@@ -1,0 +1,60 @@
+name: Bug Report / 錯誤回報
+description: Report a bug in gemcast (CLI, MCP server, CDP connection, image download, or plugin) / 回報 gemcast 程式錯誤
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting an issue! / 感謝回報問題！
+        **Privacy reminder / 隱私提醒**：Please remove personal home paths, cookies, tokens, and private prompts before submitting.
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System / 作業系統
+      options:
+        - Windows
+        - macOS
+        - Linux
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Node.js & Chrome versions / Node.js 與 Chrome 版本
+      placeholder: "e.g. Node v24.22.3, Chrome 159, gemcast v0.2.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: entrypoint
+    attributes:
+      label: Entrypoint / 使用入口
+      options:
+        - Antigravity Native Plugin (MCP)
+        - Other MCP Client (Claude Code / Codex / Cursor / Gemini CLI)
+        - CLI (node src/cli.ts)
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened? / 發生了什麼問題？
+      description: Describe the expected behavior vs. what actually happened.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce / 重現步驟
+      placeholder: |
+        1. Run `node src/cli.ts health`
+        2. Run `node src/cli.ts ask ...`
+        3. Observe error...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Redacted output (`doctor` / `probe` / error JSON) / 去敏後的診斷輸出
+      description: Paste output from `node src/cli.ts doctor` or `node src/cli.ts probe` (replace real username with `<USER>`).
+      render: text

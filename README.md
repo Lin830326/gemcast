@@ -279,8 +279,10 @@ args = ["/path/to/gemcast/src/mcp_server.ts"]
 | `npm run mcp` | Start the zero-dependency JSON-RPC 2.0 Stdio MCP server |
 
 - Security Policy & Threat Model: [`SECURITY.md`](SECURITY.md)
+- Changelog & Recent Fixes: [`CHANGELOG.md`](CHANGELOG.md)
 - Contributing & Selector Calibration Guide: [`CONTRIBUTING.md`](CONTRIBUTING.md)
 - Agent Skill guidance: [`skill/SKILL.md`](skill/SKILL.md)
+- Bug Reports, Selector Updates & Community Discussions: [GitHub Issues](https://github.com/Lin830326/gemcast/issues) · [GitHub Discussions](https://github.com/Lin830326/gemcast/discussions)
 - Languages: [English](README.md) | [繁體中文](docs/translations/README.zh-TW.md)
 
 ---
