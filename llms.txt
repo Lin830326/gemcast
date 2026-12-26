@@ -1,0 +1,77 @@
+# gemcast (`v0.2.0`)
+
+> Zero-dependency Node.js `>= 24` local Gemini Web worker for AI coding agents (Antigravity, Claude Code, Codex, Cursor, Gemini CLI). Offloads heavy architecture specs, 3-way parallel red-teaming, long documentation, and 16:9 diagrams to `gemini.google.com` over an isolated Chrome DevTools Protocol (CDP) bridge — **0 browser-control LLM tokens**, **-69.1% to -91% review context compression**, **Fail-Closed DLP secret bundling**, and **A-Lang Omega Z3 guards**.
+
+## Core Capabilities & Security Boundaries
+
+- **Zero External npm Dependencies**: Built purely on Node.js `>= 24` native TypeScript type-stripping, `globalThis.fetch`, `globalThis.WebSocket`, and `node:test` (`dependencies: {}`, `devDependencies: {}`).
+- **Isolated Chrome Profile & Endpoint Binding (`src/policy.ts`, `src/endpoint.ts`)**:
+  - Hard-blocks default Chrome, Chromium, Edge, Brave, and Desktop Gemini profiles (`E_SHARED_CHROME_PROFILE`).
+  - Uses an OS-assigned ephemeral loopback port (`cdpPort: 0`) bound to `<profile>/DevToolsActivePort` browser GUID (`E_CDP_IDENTITY_MISMATCH`) and rejects Electron/Desktop Gemini user agents (`E_FOREIGN_CDP_ENDPOINT`).
+  - Restricts navigation to `https://gemini.google.com` (`E_DISALLOWED_ORIGIN`), blocks credential paths (`.env`, `.pem`, `.key`, `.ssh`, `.aws`, `.gnupg`, `.azure`, `.kube`, `.gemini/config`), and never calls `Page.bringToFront` (zero focus stealing).
+- **A-Lang Omega Z3 Guards (`specs/worker_guard.alang`, `generated/worker_guard.ts`, `.alang-cas`)**:
+  - `dispatch_guard`: Enforces loopback host, isolated profile, origin allowlist, prompt bounds (`<= 32,000` chars), attachment bounds (`<= 5` files, `<= 10 MB`), and rolling hourly throttle (`<= 30` dispatches / 60 min).
+  - `output_guard`: Enforces safe local output paths, sanitization, and `<= 10 MiB` output cap.
+  - `worker_lifecycle`: Principal-bound state machine with `NEED_HUMAN_AUTH` pause on login/CAPTCHA (never bypasses auth or anti-bot checks).
+- **Fail-Closed DLP Bundler & 0-Token Projector (`src/bundler.ts`, `src/projector.ts`)**:
+  - `gemcast bundle`: Collects `git ls-files` allowlisted files, blocks secrets and high-entropy credentials fail-closed, redacts RFC1918 IPs and local home paths, and emits SHA-256 anti-TOCTOU manifests (`bundle-verify`).
+  - `gemcast project`: Deterministically deduplicates and projects multi-report outputs into compact `triage.json` (`-69.1%` to `-91%` context reduction in `~27 ms`).
+- **Sanitized Untrusted Envelopes (`src/sanitizer.ts`)**: Strips `<script>`, `<iframe>`, control chars, and zero-width/bidi chars; tags outputs with `trust_level: "untrusted_external_reference"` YAML frontmatter and `[UNTRUSTED_GEMINI_WEB_OUTPUT]`.
+
+## Quickstart Commands
+
+```bash
+# Run all 10 node:test suites (90 tests, 0 npm deps) & policy check
+npm test
+node src/cli.ts policy-check
+
+# Clean login on a fresh device/network (native Chrome, no debugging port)
+node src/cli.ts login
+
+# Launch isolated worker Chrome & verify readiness
+node src/cli.ts launch
+node src/cli.ts doctor
+node src/cli.ts health
+node src/cli.ts probe
+
+# Single-tab multi-turn or 3-tab parallel batch dispatch
+node src/cli.ts ask --surface chat --model thinking --sessionKey arch --prompt "Summarize tradeoffs" --out ./out
+node src/cli.ts batch --file tasks.json --concurrency 3
+node src/cli.ts export --scope latest --out ./out
+
+# Fail-Closed DLP bundle + 0-token consensus projection
+node src/cli.ts bundle --root ./my-app --file src/server.ts --out ./out/bundle.md
+node src/cli.ts bundle-verify --manifest ./out/bundle.md.manifest.json
+node src/cli.ts project --in ./out/a.md ./out/b.md ./out/c.md --out ./out/triage.json
+
+# Build native Antigravity plugin or start stdio MCP server
+npm run plugin:build
+npm run mcp
+```
+
+## MCP Server (`src/mcp_server.ts` — 5 Compact Tools)
+
+- `gemini_health`: Check isolated Chrome connection, login readiness, and rolling 60-minute remaining dispatch count.
+- `gemini_ask`: Dispatch a prompt (`surface`, `mode`, `model`, `thinkingLevel`, `attachPaths`, `sessionKey`, `newChat`) and save `.md`, extracted images (`<canvas>` / CDP fallback), and exported `.pptx`/`.pdf` files.
+- `gemini_ask_batch`: Run independent tasks concurrently across locked tabs in a single Chrome window (up to 3 concurrent, `maxTabs: 6` pool).
+- `gemini_export_current`: Harvest the active tab (`latest` or `all`) without sending a new prompt.
+- `gemini_probe`: Read-only selector calibration check against `config/selectors.json`.
+
+## Canonical References
+
+- [README.md](README.md) ([繁體中文](docs/translations/README.zh-TW.md)): Full architecture, measured impact (`PulseRelay` 4 real HIGH bugs caught), MCP/plugin integration, and responsible use guidelines.
+- [specs/worker_guard.alang](specs/worker_guard.alang): Z3-proved dispatch, output, and lifecycle specifications.
+- [skill/SKILL.md](skill/SKILL.md): Progressive-disclosure coding-agent routing instructions.
+- [SECURITY.md](SECURITY.md) & [CHANGELOG.md](CHANGELOG.md): Threat model, redaction rules, and release history (`v0.2.0`).
+
+## Companion Ecosystem (State-Loop x A-Lang Omega)
+
+- [State-Loop (`state-loop`)](https://github.com/Lin830326/state-loop): Flagship zero-dep Node.js >= 24 `State over Action` + `Dual-Loop` AI execution & governance kernel (`0.0% ASR`, `0-token` replay, `1s` rollback).
+- [A-Lang Omega (`alang`)](https://github.com/Lin830326/alang): Z3 formal-verification rule language & compiler emitting zero-dep WASM, TypeScript, Python, Go, and Rust 2021.
+- [Phycord (`phycord`)](https://github.com/Lin830326/phycord): Zero-trust Go MCP guardrail with Ed25519 approval tokens and sparse stage-sliced memory.
+- [A2A Verifiable Contract (`a2a-alang-contract`)](https://github.com/Lin830326/a2a-alang-contract): Official `a2aproject/a2a-go/v2` Extension (`v1`) with `partial-eval` secret masking and pure-Go Farkas proof certificates.
+- [AGY Doctor (`agy-doctor`)](https://github.com/Lin830326/agy-doctor): Single-binary Go diagnostic toolkit & embedded SEP-1865 MCP App governed by Z3 `doctor_gate`.
+- [UI Geometry Audit (`ui-geometry-audit`)](https://github.com/Lin830326/ui-geometry-audit): Zero-dep screenshot-free Chrome CDP DOM geometry & adversarial functional auditor.
+- [Architect Skill (`architect-skill`)](https://github.com/Lin830326/architect-skill): High-stakes engineering skill with evidence grounding and optional A-Lang Z3 offload.
+- [Eng Toolkit (`eng-toolkit`)](https://github.com/Lin830326/eng-toolkit): Deterministic, unit-checked 20-domain engineering MCP gateway.
+- [Tactile HTML Editor (`tactile-html-editor`)](https://github.com/Lin830326/tactile-html-editor): Single-file offline human-AI co-editing HTML table workbench with provenance tracking.

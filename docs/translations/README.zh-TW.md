@@ -12,6 +12,7 @@
   <a href="#運作流程與視覺圖解">架構圖解</a> ·
   <a href="#mcpcli-與原生-antigravity-plugin-整合">MCP / Plugin</a> ·
   <a href="#使用準則">使用準則</a> ·
+  <a href="../../llms.txt"><code>llms.txt</code></a> ·
   <a href="../../README.md">English</a> ·
   <b>繁體中文</b>
 </p>

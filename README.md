@@ -12,6 +12,7 @@
   <a href="#see-it-in-action">Architecture</a> ·
   <a href="#mcp-cli--native-antigravity-plugin-integration">MCP / Plugin</a> ·
   <a href="#responsible-use">Responsible use</a> ·
+  <a href="llms.txt"><code>llms.txt</code></a> ·
   <b>English</b> ·
   <a href="docs/translations/README.zh-TW.md">繁體中文</a>
 </p>
